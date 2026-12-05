@@ -226,14 +226,60 @@
   gap: 6px;
 }
 
-.oaiw-send-btn,
-.oaiw-stop-btn {
+.oaiw-composer-box button.oaiw-send-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 4px 10px;
-  border-radius: var(--radius-s);
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 9999px;
   font-size: var(--font-ui-small);
+}
+
+.oaiw-composer-box button.oaiw-stop-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 26px;
+  padding: 0 10px;
+  border-radius: 9999px;
+  background: transparent;
+  background-color: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  color: var(--text-error);
+  font-size: var(--font-ui-smaller);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.oaiw-composer-box button.oaiw-stop-btn svg {
+  width: 12px;
+  height: 12px;
+  color: var(--text-error);
+}
+
+.oaiw-composer-box button.oaiw-stop-btn:hover,
+.oaiw-composer-box button.oaiw-stop-btn:active {
+  background: color-mix(in srgb, var(--text-error) 14%, transparent);
+  background-color: color-mix(in srgb, var(--text-error) 14%, transparent);
+  border: none;
+  box-shadow: none;
+  color: var(--text-error);
+}
+
+.oaiw-composer-box button.oaiw-stop-btn:focus {
+  outline: none;
+  box-shadow: none;
+  border: none;
+}
+
+.oaiw-composer-box button.oaiw-stop-btn:focus-visible {
+  outline: 1.5px solid var(--text-error);
+  outline-offset: 1px;
 }
 
 .oaiw-msg {
