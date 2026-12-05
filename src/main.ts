@@ -96,6 +96,15 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     const restored = this.repository.loadAll();
     this.controller.setConversations(restored.conversations, restored.messagesByConv);
 
+    const targetId =
+      this.settings.lastActiveConversationId === undefined
+        ? restored.conversations.find((c) => !c.archived)?.id
+        : this.settings.lastActiveConversationId;
+
+    if (targetId && restored.conversations.some((c) => c.id === targetId)) {
+      void this.controller.selectConversation(targetId);
+    }
+
     this.registerView(
       VIEW_TYPE_AGENT_SIDEBAR,
       (leaf: WorkspaceLeaf) =>

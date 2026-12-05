@@ -167,11 +167,13 @@ export class WorkspaceController {
 
   startNewConversation(): void {
     this.activeConversationId = null;
+    this.persistActiveConversationId(null);
     this.host.onStateChanged();
   }
 
   async selectConversation(conversationId: string): Promise<void> {
     this.activeConversationId = conversationId;
+    this.persistActiveConversationId(conversationId);
     const conv = this.getActiveConversation();
     if (conv && conv.agentSessionId && !this.sessionToConvId.has(conv.agentSessionId)) {
       await this.tryResumeSession(conv);
@@ -209,6 +211,7 @@ export class WorkspaceController {
     this.slashCommandsByConv.delete(conversationId);
     if (this.activeConversationId === conversationId) {
       this.activeConversationId = null;
+      this.persistActiveConversationId(null);
     }
     void this.repository?.deleteConversation(conversationId);
     this.host.onStateChanged();
@@ -275,6 +278,7 @@ export class WorkspaceController {
       this.conversations.unshift(conv);
       this.messagesByConv.set(id, []);
       this.activeConversationId = id;
+      this.persistActiveConversationId(id);
     }
 
     const convMessages = this.messagesByConv.get(conv.id) ?? [];
@@ -647,6 +651,12 @@ export class WorkspaceController {
         break;
       }
     }
+  }
+
+  private persistActiveConversationId(conversationId: string | null): void {
+    const settings = this.host.getSettings();
+    settings.lastActiveConversationId = conversationId;
+    void this.host.saveSettings?.(settings);
   }
 
   private notifyUser(title: string, body: string): void {

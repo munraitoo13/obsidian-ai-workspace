@@ -25,6 +25,7 @@ export interface PluginSettings {
   sendOnEnter: boolean;
   retentionDays: number;
   developerDiagnosticsMode: boolean;
+  lastActiveConversationId?: string | null;
   cachedConfigOptions?: SessionConfigOption[];
   cachedSlashCommands?: SlashCommandItem[];
 }
