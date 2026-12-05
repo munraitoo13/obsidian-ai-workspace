@@ -4,7 +4,8 @@ export class ConfirmModal extends Modal {
   private readonly titleText: string;
   private readonly messageText: string;
   private readonly confirmLabel: string;
-  private readonly onConfirm: () => void;
+  private readonly checkboxConfig?: { label: string; defaultChecked: boolean };
+  private readonly onConfirm: (checkboxChecked: boolean) => void;
 
   constructor(
     app: App,
@@ -12,13 +13,15 @@ export class ConfirmModal extends Modal {
       title: string;
       message: string;
       confirmLabel?: string;
-      onConfirm: () => void;
+      checkbox?: { label: string; defaultChecked: boolean };
+      onConfirm: (checkboxChecked: boolean) => void;
     }
   ) {
     super(app);
     this.titleText = options.title;
     this.messageText = options.message;
     this.confirmLabel = options.confirmLabel ?? "Delete";
+    this.checkboxConfig = options.checkbox;
     this.onConfirm = options.onConfirm;
   }
 
@@ -29,6 +32,17 @@ export class ConfirmModal extends Modal {
 
     contentEl.createEl("h3", { cls: "oaiw-confirm-title", text: this.titleText });
     contentEl.createEl("p", { cls: "oaiw-confirm-message", text: this.messageText });
+
+    let checked = this.checkboxConfig?.defaultChecked ?? false;
+    if (this.checkboxConfig) {
+      const labelEl = contentEl.createEl("label", { cls: "oaiw-confirm-checkbox" });
+      const inputEl = labelEl.createEl("input", { type: "checkbox" });
+      inputEl.checked = checked;
+      inputEl.addEventListener("change", () => {
+        checked = inputEl.checked;
+      });
+      labelEl.createSpan({ text: this.checkboxConfig.label });
+    }
 
     const actions = contentEl.createDiv({ cls: "oaiw-confirm-actions" });
     const cancelBtn = actions.createEl("button", {
@@ -45,7 +59,7 @@ export class ConfirmModal extends Modal {
     });
     confirmBtn.addEventListener("click", () => {
       this.close();
-      this.onConfirm();
+      this.onConfirm(checked);
     });
   }
 

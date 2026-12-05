@@ -81,6 +81,49 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           }
           return resolved.systemPromptAppend;
         },
+        capturePreTurnVaultState: async () => {
+          const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+          const map = new Map<string, string>();
+          for (const file of this.app.vault.getMarkdownFiles()) {
+            if (file.path.startsWith(".obsidian/") || matcher.isExcluded(file.path)) continue;
+            if (file.stat.size > 256 * 1024) continue;
+            try {
+              map.set(file.path, await this.app.vault.cachedRead(file));
+            } catch {
+              // Skip unreadable file.
+            }
+          }
+          return map;
+        },
+        revertVaultSnapshots: async (snapshots) => {
+          let reverted = 0;
+          for (const snap of snapshots) {
+            try {
+              const existing = this.app.vault.getAbstractFileByPath(snap.vaultPath);
+              if (!snap.existedBefore) {
+                if (existing instanceof TFile) {
+                  await this.app.vault.trash(existing, true);
+                  reverted++;
+                }
+              } else if (snap.previousContent !== undefined) {
+                if (existing instanceof TFile) {
+                  await this.app.vault.modify(existing, snap.previousContent);
+                  reverted++;
+                } else if (!existing) {
+                  const dir = path.dirname(snap.vaultPath);
+                  if (dir && dir !== "." && !this.app.vault.getAbstractFileByPath(dir)) {
+                    await this.app.vault.createFolder(dir).catch(() => undefined);
+                  }
+                  await this.app.vault.create(snap.vaultPath, snap.previousContent);
+                  reverted++;
+                }
+              }
+            } catch (err) {
+              this.diagnostics.log("warn", "VaultRollback", `Failed to revert ${snap.vaultPath}: ${String(err)}`);
+            }
+          }
+          return reverted;
+        },
         onStateChanged: () => this.refreshViews(),
         onMessageUpdated: (convId, message) => {
           for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT_WORKSPACE)) {
@@ -146,8 +189,8 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             this.controller.respondToPermission(requestId, optionId),
           onForkMessage: (convId, messageId) =>
             void this.controller.forkConversation(convId, messageId),
-          onUndoToMessage: (convId, messageId) =>
-            this.controller.undoToMessage(convId, messageId),
+          onUndoToMessage: (convId, messageId, revertVaultChanges) =>
+            this.controller.undoToMessage(convId, messageId, revertVaultChanges),
           onOpenSlashCommand: (insertCb) => {
             const cmds = this.controller.getSlashCommands(this.controller.getActiveConversationId());
             if (cmds.length === 0) {

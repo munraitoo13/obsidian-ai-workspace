@@ -89,6 +89,12 @@ export interface VaultMutationRecord {
   timestamp: number;
 }
 
+export interface VaultSnapshotEntry {
+  vaultPath: string;
+  existedBefore: boolean;
+  previousContent?: string;
+}
+
 export interface PermissionOptionItem {
   optionId: string;
   name: string;
@@ -120,6 +126,7 @@ export interface ChatMessage {
   toolCalls?: ToolCallItem[];
   planSteps?: PlanStepItem[];
   vaultMutations?: VaultMutationRecord[];
+  vaultSnapshots?: VaultSnapshotEntry[];
   permissions?: PermissionPromptItem[];
   errorText?: string;
 }

@@ -1,6 +1,8 @@
 import { Notice } from "obsidian";
 import { MappedAgentEvent } from "../acp/EventMapper";
 import { ProcessManager } from "../acp/ProcessManager";
+import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
+import { computeRollbackPlan } from "../context/VaultRollback";
 import { ConversationRepository } from "../persistence/ConversationRepository";
 import { ProviderRegistry } from "../providers/ProviderRegistry";
 import { AcpConfigOption, AcpContentBlock } from "../types/acp";
@@ -12,7 +14,8 @@ import {
   PluginSettings,
   SessionConfigOption,
   SlashCommandItem,
-  VaultMutationRecord
+  VaultMutationRecord,
+  VaultSnapshotEntry
 } from "../types/domain";
 import { AgentConnection } from "../types/provider";
 import { DiagnosticsService } from "./DiagnosticsService";
@@ -36,6 +39,8 @@ export interface WorkspaceControllerHost {
   getVaultRootPath: () => string;
   buildPromptBlocks: (text: string, attachments: AttachmentRecord[]) => Promise<AcpContentBlock[]>;
   resolveSystemPromptAppend: (cwd: string) => Promise<string | undefined>;
+  capturePreTurnVaultState?: () => Promise<Map<string, string>>;
+  revertVaultSnapshots?: (snapshots: VaultSnapshotEntry[]) => Promise<number>;
   onStateChanged: () => void;
   onMessageUpdated: (conversationId: string, message: ChatMessage) => void;
 }
@@ -53,6 +58,7 @@ export class WorkspaceController {
   private slashCommandsByConv = new Map<string, SlashCommandItem[]>();
   private sessionToConvId = new Map<string, string>();
   private resumingPromises = new Map<string, Promise<void>>();
+  private preTurnContentsByConv = new Map<string, Map<string, string>>();
   private activeConversationId: string | null = null;
   private connection: AgentConnection | null = null;
   private unsubEvents: (() => void) | null = null;
@@ -459,6 +465,15 @@ export class WorkspaceController {
       conv.status = "thinking";
       this.host.onStateChanged();
 
+      if (this.host.capturePreTurnVaultState) {
+        try {
+          const snapshotMap = await this.host.capturePreTurnVaultState();
+          this.preTurnContentsByConv.set(conv.id, snapshotMap);
+        } catch (err) {
+          this.diagnostics.log("warn", "VaultSnapshot", `Pre-turn snapshot failed: ${String(err)}`);
+        }
+      }
+
       const promptBlocks = await this.host.buildPromptBlocks(text, attachments);
       const result = await conn.sendPrompt(conv.agentSessionId, promptBlocks);
 
@@ -470,6 +485,7 @@ export class WorkspaceController {
       }
       assistantMsg.completedAt = Date.now();
       conv.updatedAt = Date.now();
+      this.preTurnContentsByConv.delete(conv.id);
       await this.repository?.saveConversation(conv);
       await this.repository?.saveMessage(assistantMsg);
       this.host.onStateChanged();
@@ -480,6 +496,7 @@ export class WorkspaceController {
       assistantMsg.completedAt = Date.now();
       conv.status = "failed";
       conv.updatedAt = Date.now();
+      this.preTurnContentsByConv.delete(conv.id);
       await this.repository?.saveConversation(conv);
       await this.repository?.saveMessage(assistantMsg);
       this.host.onStateChanged();
@@ -494,7 +511,11 @@ export class WorkspaceController {
     this.host.onStateChanged();
   }
 
-  async undoToMessage(conversationId: string, messageId: string): Promise<string | null> {
+  async undoToMessage(
+    conversationId: string,
+    messageId: string,
+    revertVaultChanges = true
+  ): Promise<string | null> {
     const conv = this.conversations.find((c) => c.id === conversationId);
     const msgs = this.messagesByConv.get(conversationId);
     if (!conv || !msgs) return null;
@@ -503,7 +524,23 @@ export class WorkspaceController {
     if (!target) return null;
 
     const restoredText = target.text;
+    const undoneMsgs = msgs.filter((m) => m.sequence >= target.sequence);
     const remaining = msgs.filter((m) => m.sequence < target.sequence);
+
+    if (revertVaultChanges && this.host.revertVaultSnapshots) {
+      const plan = computeRollbackPlan(undoneMsgs, this.host.getVaultRootPath());
+      if (plan.length > 0) {
+        const revertedCount = await this.host.revertVaultSnapshots(plan);
+        if (revertedCount > 0) {
+          new Notice(
+            revertedCount === 1
+              ? "Reverted 1 Vault note."
+              : `Reverted ${revertedCount} Vault notes.`
+          );
+        }
+      }
+    }
+
     this.messagesByConv.set(conversationId, remaining);
 
     if (conv.agentSessionId) {
@@ -594,7 +631,34 @@ export class WorkspaceController {
 
     lastAssistant.vaultMutations = lastAssistant.vaultMutations ?? [];
     lastAssistant.vaultMutations.push(mutation);
+    this.captureSnapshotForVaultPath(targetConv.id, lastAssistant, mutation.vaultPath);
     this.host.onMessageUpdated(targetConv.id, lastAssistant);
+  }
+
+  private captureSnapshotForVaultPath(
+    convId: string,
+    assistantMsg: ChatMessage,
+    vaultPath: string
+  ): void {
+    assistantMsg.vaultSnapshots = assistantMsg.vaultSnapshots ?? [];
+    if (assistantMsg.vaultSnapshots.some((s) => s.vaultPath === vaultPath)) {
+      return;
+    }
+    const preTurnMap = this.preTurnContentsByConv.get(convId);
+    if (!preTurnMap) return;
+
+    if (preTurnMap.has(vaultPath)) {
+      assistantMsg.vaultSnapshots.push({
+        vaultPath,
+        existedBefore: true,
+        previousContent: preTurnMap.get(vaultPath)
+      });
+    } else {
+      assistantMsg.vaultSnapshots.push({
+        vaultPath,
+        existedBefore: false
+      });
+    }
   }
 
   async closeAll(): Promise<void> {
@@ -776,6 +840,10 @@ export class WorkspaceController {
           lastAssistant.toolCalls.push(ev.toolCall);
         }
         conv.status = "running_tools";
+        const touchedInTool = extractModifiedVaultNotes([lastAssistant], this.host.getVaultRootPath());
+        for (const t of touchedInTool) {
+          this.captureSnapshotForVaultPath(convId, lastAssistant, t.vaultPath);
+        }
         this.host.onMessageUpdated(convId, lastAssistant);
         break;
       }

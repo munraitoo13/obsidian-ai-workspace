@@ -33,6 +33,7 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 - **Vault context and exclusions:** Reference notes with `@` and select excluded folders in Settings.
 - **Attachments:** Attach images or text files, or paste clipboard images.
 - **Modified notes tracking:** Track created, edited, and deleted Vault notes from both ACP file tools and active-turn Obsidian Vault events (catching shell commands such as `rm` or `mv`; manual edits made in Obsidian during an active turn also appear in that turn's list).
+- **Undo to this point:** Revert chat history and optionally revert Markdown note changes inside the Vault from pre-turn snapshots. Undo does not revert files outside the Vault, binary files, or external terminal side effects.
 - **Local persistence:** Store conversations and messages in `<Vault>/.obsidian/plugins/obsidian-ai-workspace/data/workspace.sqlite`.
 
 ## Security and Exclusion Caveats

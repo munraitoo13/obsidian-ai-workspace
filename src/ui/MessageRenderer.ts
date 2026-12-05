@@ -6,7 +6,7 @@ import { ConfirmModal } from "./ConfirmModal";
 export interface MessageRenderCallbacks {
   onRespondPermission: (requestId: string, optionId: string) => void;
   onForkMessage?: (messageId: string) => void;
-  onUndoToMessage?: (messageId: string) => void;
+  onUndoToMessage?: (messageId: string, revertVaultChanges: boolean) => void;
   getVaultRootPath: () => string;
 }
 
@@ -229,9 +229,13 @@ export class MessageRenderer {
         new ConfirmModal(this.app, {
           title: "Undo to this point?",
           message:
-            "This removes this message and all later replies from the chat, and restores its text in the composer. File edits already written to disk are not reverted.",
+            "This removes this message and all later replies from the chat, and restores its text in the composer. Changes outside the Vault or terminal side effects are not reverted.",
           confirmLabel: "Undo",
-          onConfirm: () => this.callbacks.onUndoToMessage?.(msg.id)
+          checkbox: {
+            label: "Also revert Vault note changes from these turns",
+            defaultChecked: true
+          },
+          onConfirm: (revertVaultChanges) => this.callbacks.onUndoToMessage?.(msg.id, revertVaultChanges)
         }).open();
       });
     }
