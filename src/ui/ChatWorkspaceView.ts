@@ -238,12 +238,6 @@ export class ChatWorkspaceView extends ItemView {
     const iconSpan = pill.createSpan({ cls: "oaiw-touched-notes-icon" });
     setIcon(iconSpan, "file-diff");
     pill.createSpan({ text: label });
-    if (summary.totalAdded > 0) {
-      pill.createSpan({ cls: "oaiw-diff-stat-add", text: `+${summary.totalAdded}` });
-    }
-    if (summary.totalRemoved > 0) {
-      pill.createSpan({ cls: "oaiw-diff-stat-del", text: `-${summary.totalRemoved}` });
-    }
     const chevronSpan = pill.createSpan({ cls: "oaiw-touched-notes-chevron" });
     setIcon(chevronSpan, "chevron-up");
 
