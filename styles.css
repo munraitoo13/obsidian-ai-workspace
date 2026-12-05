@@ -1291,6 +1291,18 @@
   margin-top: -4px;
 }
 
+.oaiw-msg-user .oaiw-msg-actions.is-user {
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 140ms ease;
+}
+
+.oaiw-msg-user:hover .oaiw-msg-actions.is-user,
+.oaiw-msg-user:focus-within .oaiw-msg-actions.is-user {
+  opacity: 1;
+  pointer-events: auto;
+}
+
 .oaiw-msg-time {
   font-size: var(--font-ui-smaller);
   color: var(--text-muted);
