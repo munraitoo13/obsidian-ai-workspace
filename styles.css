@@ -131,6 +131,22 @@
   overflow: hidden;
 }
 
+.oaiw-workspace-body:not(.is-empty-state)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 24px;
+  background: linear-gradient(
+    to top,
+    transparent 0%,
+    var(--background-primary) 100%
+  );
+  pointer-events: none;
+  z-index: 4;
+}
+
 .oaiw-workspace-body.is-empty-state {
   justify-content: center;
   align-items: center;
