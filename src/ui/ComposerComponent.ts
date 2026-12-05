@@ -1,4 +1,4 @@
-import { setIcon } from "obsidian";
+import { Menu, setIcon } from "obsidian";
 import { AttachmentRecord, SessionConfigOption } from "../types/domain";
 
 export interface ComposerCallbacks {
@@ -17,6 +17,7 @@ export class ComposerComponent {
   private attachments: AttachmentRecord[] = [];
   private textareaEl: HTMLTextAreaElement | null = null;
   private chipsEl: HTMLElement | null = null;
+  private sendBtnEl: HTMLButtonElement | null = null;
   private sendOnEnter = true;
 
   constructor(callbacks: ComposerCallbacks, sendOnEnter = true) {
@@ -27,6 +28,8 @@ export class ComposerComponent {
   render(container: HTMLElement, isRunning: boolean): void {
     const previousText = this.textareaEl?.value ?? "";
     container.empty();
+    this.sendBtnEl = null;
+
     const box = container.createDiv({ cls: "oaiw-composer-box" });
 
     this.chipsEl = box.createDiv({ cls: "oaiw-composer-chips" });
@@ -54,6 +57,7 @@ export class ComposerComponent {
         const added = await this.callbacks.onAttachFiles(fileInput.files);
         this.attachments.push(...added);
         this.renderChips();
+        this.updateSendButtonVisibility();
         fileInput.value = "";
       }
     });
@@ -62,6 +66,7 @@ export class ComposerComponent {
     const leftTools = toolbar.createDiv({ cls: "oaiw-composer-tools-left" });
 
     const attachBtn = leftTools.createEl("button", {
+      type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Attach file", title: "Attach file" }
     });
@@ -69,6 +74,7 @@ export class ComposerComponent {
     attachBtn.addEventListener("click", () => fileInput.click());
 
     const contextBtn = leftTools.createEl("button", {
+      type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Add vault context (@)", title: "Add vault context (@)" }
     });
@@ -76,6 +82,7 @@ export class ComposerComponent {
     contextBtn.addEventListener("click", () => this.triggerVaultContext());
 
     const slashBtn = leftTools.createEl("button", {
+      type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Insert slash command (/)", title: "Insert slash command (/)" }
     });
@@ -83,28 +90,24 @@ export class ComposerComponent {
     slashBtn.addEventListener("click", () => this.triggerSlashCommand());
 
     const configOptions = this.callbacks.getConfigOptions();
-    if (configOptions.length > 0) {
+    const leftOptions = configOptions.filter((o) => o.id !== "mode");
+    const modeOption = configOptions.find((o) => o.id === "mode");
+
+    if (leftOptions.length > 0) {
       const pickersWrap = leftTools.createDiv({ cls: "oaiw-composer-pickers" });
-      for (const opt of configOptions) {
-        const select = pickersWrap.createEl("select", {
-          cls: "oaiw-composer-select",
-          attr: { "aria-label": opt.name, title: opt.name }
-        });
-        for (const choice of opt.options) {
-          const optionEl = select.createEl("option", { value: choice.value, text: choice.name });
-          if (choice.value === opt.currentValue) {
-            optionEl.selected = true;
-          }
-        }
-        select.addEventListener("change", () => {
-          void this.callbacks.onConfigChange(opt.id, select.value);
-        });
+      for (const opt of leftOptions) {
+        this.renderPickerButton(pickersWrap, opt);
       }
     }
 
     const rightTools = toolbar.createDiv({ cls: "oaiw-composer-tools-right" });
+    if (modeOption) {
+      this.renderPickerButton(rightTools, modeOption);
+    }
+
     if (isRunning) {
       const stopBtn = rightTools.createEl("button", {
+        type: "button",
         cls: "oaiw-stop-btn",
         attr: { "aria-label": "Stop generation" }
       });
@@ -113,16 +116,20 @@ export class ComposerComponent {
       stopBtn.addEventListener("click", () => void this.callbacks.onCancel());
     } else {
       const sendBtn = rightTools.createEl("button", {
+        type: "button",
         cls: "mod-cta oaiw-send-btn",
         attr: { "aria-label": "Send message" }
       });
       setIcon(sendBtn, "arrow-up");
       sendBtn.addEventListener("click", () => void this.submit());
+      this.sendBtnEl = sendBtn;
+      this.updateSendButtonVisibility();
     }
 
     textarea.addEventListener("input", () => {
       textarea.style.height = "auto";
       textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`;
+      this.updateSendButtonVisibility();
     });
 
     textarea.addEventListener("keydown", (event) => {
@@ -163,11 +170,64 @@ export class ComposerComponent {
             if (att) {
               this.attachments.push(att);
               this.renderChips();
+              this.updateSendButtonVisibility();
             }
           }
         }
       }
     });
+  }
+
+  private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): void {
+    const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
+    const btn = parent.createEl("button", {
+      type: "button",
+      cls: "oaiw-picker-btn",
+      attr: {
+        "aria-label": opt.name,
+        "aria-haspopup": "menu",
+        "aria-expanded": "false",
+        title: opt.name
+      }
+    });
+    btn.createSpan({ cls: "oaiw-picker-label", text: activeChoice?.name ?? opt.currentValue });
+    const chevron = btn.createSpan({ cls: "oaiw-picker-chevron" });
+    setIcon(chevron, "chevron-down");
+
+    btn.addEventListener("click", () => {
+      btn.addClass("is-open");
+      btn.setAttr("aria-expanded", "true");
+
+      const menu = new Menu();
+      for (const choice of opt.options) {
+        menu.addItem((item) =>
+          item
+            .setTitle(choice.name)
+            .setChecked(choice.value === opt.currentValue)
+            .onClick(() => {
+              void this.callbacks.onConfigChange(opt.id, choice.value);
+            })
+        );
+      }
+      menu.onHide(() => {
+        btn.removeClass("is-open");
+        btn.setAttr("aria-expanded", "false");
+      });
+
+      const rect = btn.getBoundingClientRect();
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+    });
+  }
+
+  private updateSendButtonVisibility(): void {
+    if (!this.sendBtnEl) return;
+    const hasText = (this.textareaEl?.value.trim().length ?? 0) > 0;
+    const hasAttachments = this.attachments.length > 0;
+    if (hasText || hasAttachments) {
+      this.sendBtnEl.removeClass("is-hidden");
+    } else {
+      this.sendBtnEl.addClass("is-hidden");
+    }
   }
 
   private triggerVaultContext(): void {
@@ -181,6 +241,7 @@ export class ComposerComponent {
         this.attachments.push(attachment);
         this.renderChips();
       }
+      this.updateSendButtonVisibility();
     });
   }
 
@@ -191,6 +252,7 @@ export class ComposerComponent {
         this.textareaEl.value = `${prefix}${commandText} `;
         this.textareaEl.focus();
       }
+      this.updateSendButtonVisibility();
     });
   }
 
@@ -206,6 +268,7 @@ export class ComposerComponent {
       const chip = this.chipsEl.createDiv({ cls: "oaiw-att-chip" });
       chip.createSpan({ text: att.name });
       const removeBtn = chip.createEl("button", {
+        type: "button",
         cls: "clickable-icon oaiw-chip-remove",
         text: "×",
         attr: { "aria-label": `Remove ${att.name}` }
@@ -213,6 +276,7 @@ export class ComposerComponent {
       removeBtn.addEventListener("click", () => {
         this.attachments = this.attachments.filter((a) => a.id !== att.id);
         this.renderChips();
+        this.updateSendButtonVisibility();
       });
     }
   }
@@ -226,6 +290,7 @@ export class ComposerComponent {
     this.textareaEl.style.height = "auto";
     this.attachments = [];
     this.renderChips();
+    this.updateSendButtonVisibility();
     await this.callbacks.onSend(text, toSend);
   }
 }
