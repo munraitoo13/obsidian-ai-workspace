@@ -22,7 +22,6 @@ export class ComposerComponent {
   private justClosedOptId: string | null = null;
   private compactPopover: {
     root: HTMLElement;
-    activeSubmenu: HTMLElement | null;
     btn: HTMLElement;
     cleanup: () => void;
   } | null = null;
@@ -244,10 +243,12 @@ export class ComposerComponent {
     btn.addClass("is-open");
     btn.setAttr("aria-expanded", "true");
 
+    let activeSubmenu: HTMLElement | null = null;
+
     const hideSubmenu = () => {
-      if (this.compactPopover?.activeSubmenu) {
-        this.compactPopover.activeSubmenu.remove();
-        this.compactPopover.activeSubmenu = null;
+      if (activeSubmenu) {
+        activeSubmenu.remove();
+        activeSubmenu = null;
       }
       root.querySelectorAll(".oaiw-submenu-trigger.is-active").forEach((el) => {
         el.removeClass("is-active");
@@ -319,9 +320,7 @@ export class ComposerComponent {
           submenu.style.left = `${left}px`;
           submenu.style.top = `${top}px`;
 
-          if (this.compactPopover) {
-            this.compactPopover.activeSubmenu = submenu;
-          }
+          activeSubmenu = submenu;
         };
 
         trigger.addEventListener("mouseenter", openSubmenu);
@@ -349,7 +348,7 @@ export class ComposerComponent {
       const target = event.target as Node | null;
       if (!target) return;
       if (root.contains(target)) return;
-      if (this.compactPopover?.activeSubmenu?.contains(target)) return;
+      if (activeSubmenu?.contains(target)) return;
       if (btn.contains(target)) return;
       this.closeCompactPopover();
     };
@@ -366,7 +365,6 @@ export class ComposerComponent {
 
     this.compactPopover = {
       root,
-      activeSubmenu: null,
       btn,
       cleanup: () => {
         document.removeEventListener("pointerdown", onPointerDown, true);

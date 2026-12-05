@@ -1394,6 +1394,8 @@
   flex-shrink: 0;
 }
 
+.oaiw-compact-menu .menu-item:hover,
+.oaiw-compact-submenu .menu-item:hover,
 .oaiw-submenu-trigger.is-active {
   background-color: var(--background-modifier-hover);
 }
