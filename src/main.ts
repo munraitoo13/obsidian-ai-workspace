@@ -1,4 +1,4 @@
-import { FileSystemAdapter, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import { FileSystemAdapter, Notice, Plugin, TFile, WorkspaceLeaf, setIcon } from "obsidian";
 import path from "path";
 import { ProcessManager } from "./acp/ProcessManager";
 import { AttachmentService } from "./context/AttachmentService";
@@ -224,11 +224,53 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
         }
       })
     );
+
+    this.registerEvent(
+      this.app.workspace.on("layout-change", () => this.injectEmptyTabAction())
+    );
+    this.registerEvent(
+      this.app.workspace.on("active-leaf-change", () => this.injectEmptyTabAction())
+    );
+    this.app.workspace.onLayoutReady(() => this.injectEmptyTabAction());
   }
 
   async onunload(): Promise<void> {
+    document.querySelectorAll(".oaiw-empty-tab-action").forEach((el) => el.remove());
     await this.controller.closeAll();
     this.database.close();
+  }
+
+  private injectEmptyTabAction(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType("empty")) {
+      const actionList = leaf.view.containerEl.querySelector(".empty-state-action-list");
+      if (!actionList || actionList.querySelector(".oaiw-empty-tab-action")) {
+        continue;
+      }
+
+      const btn = actionList.createDiv({
+        cls: "empty-state-action oaiw-empty-tab-action",
+        attr: { tabindex: "0", role: "button", "aria-label": "New conversation" }
+      });
+      const iconSpan = btn.createSpan({ cls: "oaiw-empty-tab-icon" });
+      setIcon(iconSpan, "bot");
+      btn.createSpan({ text: "New conversation" });
+
+      const activateInLeaf = async (): Promise<void> => {
+        this.controller.startNewConversation();
+        await this.ensureSidebarView();
+        await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
+        this.app.workspace.revealLeaf(leaf);
+        void this.controller.warmUp();
+      };
+
+      btn.addEventListener("click", () => void activateInLeaf());
+      btn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          void activateInLeaf();
+        }
+      });
+    }
   }
 
   async activateWorkspace(): Promise<void> {
