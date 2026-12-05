@@ -108,4 +108,59 @@ describe("SessionNotesTracker", () => {
     expect(notes[0]?.addedLines).toBe(7);
     expect(notes[0]?.removedLines).toBe(0);
   });
+
+  it("merges vaultMutations from shell deletions during active turns", () => {
+    const vaultRoot = "/home/user/Vault";
+    const messages: ChatMessage[] = [
+      {
+        id: "m1",
+        conversationId: "c1",
+        role: "assistant",
+        text: "",
+        createdAt: 1000,
+        sequence: 1,
+        toolCalls: [
+          {
+            id: "t-write",
+            title: "File 00. Inbox/Temp.md",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Vault/00. Inbox/Temp.md"],
+            rawInput: JSON.stringify({ Content: "line1\nline2\nline3\n" })
+          }
+        ]
+      },
+      {
+        id: "m2",
+        conversationId: "c1",
+        role: "assistant",
+        text: "Deleted all inbox notes.",
+        createdAt: 2000,
+        sequence: 2,
+        toolCalls: [
+          {
+            id: "t-rm",
+            title: "rm -f 00. Inbox/*.md",
+            kind: "execute",
+            status: "completed"
+          }
+        ],
+        vaultMutations: [
+          { vaultPath: "00. Inbox/Temp.md", action: "deleted", timestamp: 2001 },
+          { vaultPath: "00. Inbox/Existing.md", action: "deleted", timestamp: 2002 }
+        ]
+      }
+    ];
+
+    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    expect(notes).toHaveLength(2);
+    expect(notes.find((n) => n.vaultPath === "00. Inbox/Temp.md")).toMatchObject({
+      action: "deleted",
+      addedLines: 3,
+      removedLines: 3
+    });
+    expect(notes.find((n) => n.vaultPath === "00. Inbox/Existing.md")).toMatchObject({
+      action: "deleted"
+    });
+  });
 });

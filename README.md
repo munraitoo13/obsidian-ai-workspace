@@ -32,6 +32,7 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 - **Explicit permissions:** Review and approve or reject provider permission requests directly in chat.
 - **Vault context and exclusions:** Reference notes with `@` and select excluded folders in Settings.
 - **Attachments:** Attach images or text files, or paste clipboard images.
+- **Modified notes tracking:** Track created, edited, and deleted Vault notes from both ACP file tools and active-turn Obsidian Vault events (catching shell commands such as `rm` or `mv`; manual edits made in Obsidian during an active turn also appear in that turn's list).
 - **Local persistence:** Store conversations and messages in `<Vault>/.obsidian/plugins/obsidian-ai-workspace/data/workspace.sqlite`.
 
 ## Security and Exclusion Caveats

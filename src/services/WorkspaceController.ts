@@ -11,7 +11,8 @@ import {
   Conversation,
   PluginSettings,
   SessionConfigOption,
-  SlashCommandItem
+  SlashCommandItem,
+  VaultMutationRecord
 } from "../types/domain";
 import { AgentConnection } from "../types/provider";
 import { DiagnosticsService } from "./DiagnosticsService";
@@ -542,6 +543,30 @@ export class WorkspaceController {
         }
       }
     }
+  }
+
+  recordVaultMutation(mutation: VaultMutationRecord): void {
+    const isActiveTurn = (c: Conversation): boolean =>
+      c.status === "connecting" ||
+      c.status === "thinking" ||
+      c.status === "running_tools" ||
+      c.status === "waiting_approval";
+
+    const activeConv = this.getActiveConversation();
+    const targetConv =
+      activeConv && isActiveTurn(activeConv)
+        ? activeConv
+        : this.conversations.find(isActiveTurn);
+    if (!targetConv) return;
+
+    const msgs = this.messagesByConv.get(targetConv.id);
+    if (!msgs) return;
+    const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
+    if (!lastAssistant) return;
+
+    lastAssistant.vaultMutations = lastAssistant.vaultMutations ?? [];
+    lastAssistant.vaultMutations.push(mutation);
+    this.host.onMessageUpdated(targetConv.id, lastAssistant);
   }
 
   async closeAll(): Promise<void> {

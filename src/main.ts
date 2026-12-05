@@ -237,6 +237,59 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => this.injectEmptyTabAction())
     );
+    this.registerEvent(
+      this.app.vault.on("create", (file) => {
+        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+          this.controller.recordVaultMutation({
+            vaultPath: file.path,
+            action: "created",
+            timestamp: Date.now()
+          });
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("modify", (file) => {
+        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+          this.controller.recordVaultMutation({
+            vaultPath: file.path,
+            action: "edited",
+            timestamp: Date.now()
+          });
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("delete", (file) => {
+        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+          this.controller.recordVaultMutation({
+            vaultPath: file.path,
+            action: "deleted",
+            timestamp: Date.now()
+          });
+        }
+      })
+    );
+    this.registerEvent(
+      this.app.vault.on("rename", (file, oldPath) => {
+        if (file instanceof TFile) {
+          if (!oldPath.startsWith(".obsidian/")) {
+            this.controller.recordVaultMutation({
+              vaultPath: oldPath,
+              action: "deleted",
+              timestamp: Date.now()
+            });
+          }
+          if (!file.path.startsWith(".obsidian/")) {
+            this.controller.recordVaultMutation({
+              vaultPath: file.path,
+              action: "created",
+              timestamp: Date.now()
+            });
+          }
+        }
+      })
+    );
     this.app.workspace.onLayoutReady(() => this.injectEmptyTabAction());
   }
 

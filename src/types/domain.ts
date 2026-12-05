@@ -81,6 +81,14 @@ export interface PlanStepItem {
   status: "pending" | "in_progress" | "completed";
 }
 
+export interface VaultMutationRecord {
+  vaultPath: string;
+  action: "created" | "edited" | "deleted";
+  addedLines?: number;
+  removedLines?: number;
+  timestamp: number;
+}
+
 export interface PermissionOptionItem {
   optionId: string;
   name: string;
@@ -111,6 +119,7 @@ export interface ChatMessage {
   attachments?: AttachmentRecord[];
   toolCalls?: ToolCallItem[];
   planSteps?: PlanStepItem[];
+  vaultMutations?: VaultMutationRecord[];
   permissions?: PermissionPromptItem[];
   errorText?: string;
 }

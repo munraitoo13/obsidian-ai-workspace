@@ -107,50 +107,81 @@ export function extractModifiedVaultNotes(
   const byPath = new Map<string, TouchedVaultNote>();
 
   for (const msg of messages) {
-    if (!msg.toolCalls || msg.toolCalls.length === 0) continue;
+    const msgToolPaths = new Set<string>();
 
-    for (const tool of msg.toolCalls) {
-      const action = classifyToolMutation(tool);
-      if (!action) continue;
+    if (msg.toolCalls && msg.toolCalls.length > 0) {
+      for (const tool of msg.toolCalls) {
+        const action = classifyToolMutation(tool);
+        if (!action) continue;
 
-      let fallbackStats = { added: tool.addedLines ?? 0, removed: tool.removedLines ?? 0 };
-      if (tool.addedLines === undefined && tool.removedLines === undefined) {
-        const fromRaw = computeStatsFromRawInput(tool.rawInput);
-        if (fromRaw) {
-          fallbackStats = { added: fromRaw.addedLines, removed: fromRaw.removedLines };
-        } else {
-          fallbackStats = countFallbackDiffLines(tool.diffText);
+        let fallbackStats = { added: tool.addedLines ?? 0, removed: tool.removedLines ?? 0 };
+        if (tool.addedLines === undefined && tool.removedLines === undefined) {
+          const fromRaw = computeStatsFromRawInput(tool.rawInput);
+          if (fromRaw) {
+            fallbackStats = { added: fromRaw.addedLines, removed: fromRaw.removedLines };
+          } else {
+            fallbackStats = countFallbackDiffLines(tool.diffText);
+          }
+        }
+
+        const candidates = collectCandidatePaths(tool);
+        for (const rawPath of candidates) {
+          const vaultPath = normalizeVaultPath(rawPath, vaultRoot);
+          if (!vaultPath) continue;
+          msgToolPaths.add(vaultPath);
+
+          const existing = byPath.get(vaultPath);
+          if (!existing) {
+            byPath.set(vaultPath, {
+              vaultPath,
+              action,
+              diffText: tool.diffText,
+              addedLines: fallbackStats.added,
+              removedLines: fallbackStats.removed,
+              lastUpdatedAt: msg.createdAt
+            });
+          } else {
+            existing.action =
+              action === "deleted"
+                ? "deleted"
+                : existing.action === "created"
+                  ? "created"
+                  : action;
+            existing.addedLines += fallbackStats.added;
+            existing.removedLines += fallbackStats.removed;
+            if (tool.diffText) {
+              existing.diffText = tool.diffText;
+            }
+            existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, msg.createdAt);
+          }
         }
       }
+    }
 
-      const candidates = collectCandidatePaths(tool);
-      for (const rawPath of candidates) {
-        const vaultPath = normalizeVaultPath(rawPath, vaultRoot);
-        if (!vaultPath) continue;
+    if (msg.vaultMutations && msg.vaultMutations.length > 0) {
+      for (const mut of msg.vaultMutations) {
+        const vaultPath = normalizeVaultPath(mut.vaultPath, vaultRoot);
+        if (!vaultPath || msgToolPaths.has(vaultPath)) continue;
 
         const existing = byPath.get(vaultPath);
         if (!existing) {
           byPath.set(vaultPath, {
             vaultPath,
-            action,
-            diffText: tool.diffText,
-            addedLines: fallbackStats.added,
-            removedLines: fallbackStats.removed,
-            lastUpdatedAt: msg.createdAt
+            action: mut.action,
+            addedLines: mut.addedLines ?? 0,
+            removedLines: mut.removedLines ?? 0,
+            lastUpdatedAt: mut.timestamp
           });
         } else {
-          existing.action =
-            action === "deleted"
-              ? "deleted"
-              : existing.action === "created"
-                ? "created"
-                : action;
-          existing.addedLines += fallbackStats.added;
-          existing.removedLines += fallbackStats.removed;
-          if (tool.diffText) {
-            existing.diffText = tool.diffText;
+          if (mut.action === "deleted") {
+            if (existing.action !== "deleted" && existing.addedLines > 0 && existing.removedLines === 0) {
+              existing.removedLines += existing.addedLines;
+            }
+            existing.action = "deleted";
           }
-          existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, msg.createdAt);
+          existing.addedLines += mut.addedLines ?? 0;
+          existing.removedLines += mut.removedLines ?? 0;
+          existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, mut.timestamp);
         }
       }
     }

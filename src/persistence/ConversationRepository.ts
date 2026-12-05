@@ -8,6 +8,7 @@ interface StoredMessagePayload {
   attachments?: ChatMessage["attachments"];
   toolCalls?: ChatMessage["toolCalls"];
   planSteps?: ChatMessage["planSteps"];
+  vaultMutations?: ChatMessage["vaultMutations"];
   permissions?: ChatMessage["permissions"];
   errorText?: string;
 }
@@ -82,6 +83,7 @@ export class ConversationRepository {
         attachments: payload.attachments,
         toolCalls: payload.toolCalls,
         planSteps: payload.planSteps,
+        vaultMutations: payload.vaultMutations,
         permissions: payload.permissions,
         errorText: payload.errorText
       };
@@ -142,6 +144,7 @@ export class ConversationRepository {
       attachments: msg.attachments,
       toolCalls: msg.toolCalls,
       planSteps: msg.planSteps,
+      vaultMutations: msg.vaultMutations,
       permissions: msg.permissions,
       errorText: msg.errorText
     });
