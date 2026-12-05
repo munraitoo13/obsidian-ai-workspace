@@ -7,7 +7,15 @@ export interface TouchedVaultNote {
   vaultPath: string;
   action: NoteMutationAction;
   diffText?: string;
+  addedLines: number;
+  removedLines: number;
   lastUpdatedAt: number;
+}
+
+export interface TouchedNotesSummary {
+  fileCount: number;
+  totalAdded: number;
+  totalRemoved: number;
 }
 
 const MUTATING_KINDS = new Set(["edit", "write", "create", "delete", "move", "remove"]);
@@ -46,15 +54,10 @@ function normalizeVaultPath(rawPath: string, vaultRoot: string): string | null {
   if (!trimmed) return null;
 
   const resolvedRoot = path.resolve(vaultRoot);
-  let rel: string;
-
-  if (path.isAbsolute(trimmed)) {
-    const resolvedCandidate = path.resolve(trimmed);
-    rel = path.relative(resolvedRoot, resolvedCandidate);
-  } else {
-    const resolvedCandidate = path.resolve(resolvedRoot, trimmed);
-    rel = path.relative(resolvedRoot, resolvedCandidate);
-  }
+  const resolvedCandidate = path.isAbsolute(trimmed)
+    ? path.resolve(trimmed)
+    : path.resolve(resolvedRoot, trimmed);
+  const rel = path.relative(resolvedRoot, resolvedCandidate);
 
   if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) {
     return null;
@@ -82,6 +85,20 @@ function collectCandidatePaths(tool: ToolCallItem): string[] {
   return paths;
 }
 
+function countFallbackDiffLines(diffText?: string): { added: number; removed: number } {
+  if (!diffText) return { added: 0, removed: 0 };
+  let added = 0;
+  let removed = 0;
+  for (const line of diffText.split("\n")) {
+    if (line.startsWith("+") && !line.startsWith("+++")) {
+      added++;
+    } else if (line.startsWith("-") && !line.startsWith("---")) {
+      removed++;
+    }
+  }
+  return { added, removed };
+}
+
 export function extractModifiedVaultNotes(
   messages: ChatMessage[],
   vaultRoot: string
@@ -95,6 +112,11 @@ export function extractModifiedVaultNotes(
       const action = classifyToolMutation(tool);
       if (!action) continue;
 
+      const fallbackStats =
+        tool.addedLines === undefined && tool.removedLines === undefined
+          ? countFallbackDiffLines(tool.diffText)
+          : { added: tool.addedLines ?? 0, removed: tool.removedLines ?? 0 };
+
       const candidates = collectCandidatePaths(tool);
       for (const rawPath of candidates) {
         const vaultPath = normalizeVaultPath(rawPath, vaultRoot);
@@ -106,6 +128,8 @@ export function extractModifiedVaultNotes(
             vaultPath,
             action,
             diffText: tool.diffText,
+            addedLines: fallbackStats.added,
+            removedLines: fallbackStats.removed,
             lastUpdatedAt: msg.createdAt
           });
         } else {
@@ -115,6 +139,8 @@ export function extractModifiedVaultNotes(
               : existing.action === "created"
                 ? "created"
                 : action;
+          existing.addedLines += fallbackStats.added;
+          existing.removedLines += fallbackStats.removed;
           if (tool.diffText) {
             existing.diffText = tool.diffText;
           }
@@ -125,4 +151,18 @@ export function extractModifiedVaultNotes(
   }
 
   return Array.from(byPath.values()).sort((a, b) => b.lastUpdatedAt - a.lastUpdatedAt);
+}
+
+export function summarizeTouchedNotes(notes: TouchedVaultNote[]): TouchedNotesSummary {
+  let totalAdded = 0;
+  let totalRemoved = 0;
+  for (const note of notes) {
+    totalAdded += note.addedLines;
+    totalRemoved += note.removedLines;
+  }
+  return {
+    fileCount: notes.length,
+    totalAdded,
+    totalRemoved
+  };
 }

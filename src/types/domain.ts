@@ -72,6 +72,13 @@ export interface ToolCallItem {
   rawInput?: string;
   outputText?: string;
   diffText?: string;
+  addedLines?: number;
+  removedLines?: number;
+}
+
+export interface PlanStepItem {
+  content: string;
+  status: "pending" | "in_progress" | "completed";
 }
 
 export interface PermissionOptionItem {
@@ -98,9 +105,12 @@ export interface ChatMessage {
   role: "user" | "assistant" | "system";
   text: string;
   createdAt: number;
+  startedAt?: number;
+  completedAt?: number;
   sequence: number;
   attachments?: AttachmentRecord[];
   toolCalls?: ToolCallItem[];
+  planSteps?: PlanStepItem[];
   permissions?: PermissionPromptItem[];
   errorText?: string;
 }

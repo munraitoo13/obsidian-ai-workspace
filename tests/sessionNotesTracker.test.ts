@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractModifiedVaultNotes } from "../src/context/SessionNotesTracker";
+import { extractModifiedVaultNotes, summarizeTouchedNotes } from "../src/context/SessionNotesTracker";
 import { ChatMessage } from "../src/types/domain";
 
 describe("SessionNotesTracker", () => {
@@ -70,5 +70,10 @@ describe("SessionNotesTracker", () => {
       ["00. Inbox/Old.md", "deleted"]
     ]);
     expect(notes[1]?.diffText).toContain("+ new");
+    expect(summarizeTouchedNotes(notes)).toEqual({
+      fileCount: 3,
+      totalAdded: 1,
+      totalRemoved: 1
+    });
   });
 });

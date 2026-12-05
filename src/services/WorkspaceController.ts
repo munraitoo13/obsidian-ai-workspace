@@ -401,8 +401,10 @@ export class WorkspaceController {
       role: "assistant",
       text: "",
       createdAt: now + 1,
+      startedAt: now,
       sequence: convMessages.length + 1,
       toolCalls: [],
+      planSteps: [],
       permissions: []
     };
     convMessages.push(assistantMsg);
@@ -465,6 +467,7 @@ export class WorkspaceController {
         conv.status = "completed";
         this.notifyUser("Antigravity finished", conv.title);
       }
+      assistantMsg.completedAt = Date.now();
       conv.updatedAt = Date.now();
       await this.repository?.saveConversation(conv);
       await this.repository?.saveMessage(assistantMsg);
@@ -473,6 +476,7 @@ export class WorkspaceController {
       const msg = String(err);
       this.diagnostics.log("error", "WorkspaceController", `Prompt error: ${msg}`);
       assistantMsg.errorText = msg;
+      assistantMsg.completedAt = Date.now();
       conv.status = "failed";
       conv.updatedAt = Date.now();
       await this.repository?.saveConversation(conv);
@@ -708,14 +712,24 @@ export class WorkspaceController {
         lastAssistant.toolCalls = lastAssistant.toolCalls ?? [];
         const existingIdx = lastAssistant.toolCalls.findIndex((t) => t.id === ev.toolCall.id);
         if (existingIdx >= 0) {
+          const prev = lastAssistant.toolCalls[existingIdx]!;
           lastAssistant.toolCalls[existingIdx] = {
-            ...lastAssistant.toolCalls[existingIdx],
-            ...ev.toolCall
+            ...prev,
+            ...ev.toolCall,
+            addedLines: ev.toolCall.addedLines ?? prev.addedLines,
+            removedLines: ev.toolCall.removedLines ?? prev.removedLines
           };
         } else {
           lastAssistant.toolCalls.push(ev.toolCall);
         }
         conv.status = "running_tools";
+        this.host.onMessageUpdated(convId, lastAssistant);
+        break;
+      }
+
+      case "plan": {
+        if (!lastAssistant) return;
+        lastAssistant.planSteps = ev.steps;
         this.host.onMessageUpdated(convId, lastAssistant);
         break;
       }

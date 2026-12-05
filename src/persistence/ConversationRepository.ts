@@ -3,8 +3,11 @@ import { WorkspaceDatabase } from "./Database";
 
 interface StoredMessagePayload {
   text: string;
+  startedAt?: number;
+  completedAt?: number;
   attachments?: ChatMessage["attachments"];
   toolCalls?: ChatMessage["toolCalls"];
+  planSteps?: ChatMessage["planSteps"];
   permissions?: ChatMessage["permissions"];
   errorText?: string;
 }
@@ -73,9 +76,12 @@ export class ConversationRepository {
         role: String(row["role"]) as ChatMessage["role"],
         text: payload.text ?? "",
         createdAt: Number(row["created_at"]),
+        startedAt: payload.startedAt,
+        completedAt: payload.completedAt,
         sequence: Number(row["sequence"]),
         attachments: payload.attachments,
         toolCalls: payload.toolCalls,
+        planSteps: payload.planSteps,
         permissions: payload.permissions,
         errorText: payload.errorText
       };
@@ -131,8 +137,11 @@ export class ConversationRepository {
     const db = this.database.getInstance();
     const contentJson = JSON.stringify({
       text: msg.text,
+      startedAt: msg.startedAt,
+      completedAt: msg.completedAt,
       attachments: msg.attachments,
       toolCalls: msg.toolCalls,
+      planSteps: msg.planSteps,
       permissions: msg.permissions,
       errorText: msg.errorText
     });

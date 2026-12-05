@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapPermissionRequest, mapSessionUpdate } from "../src/acp/EventMapper";
+import { computeLineDiffStats, mapPermissionRequest, mapSessionUpdate } from "../src/acp/EventMapper";
 import { sanitizeLogMessage } from "../src/services/DiagnosticsService";
 
 describe("EventMapper", () => {
@@ -43,7 +43,34 @@ describe("EventMapper", () => {
       expect(mapped.toolCall.status).toBe("completed");
       expect(mapped.toolCall.locations).toEqual(["Inbox/test.md"]);
       expect(mapped.toolCall.diffText).toContain("+ new line");
+      expect(mapped.toolCall.addedLines).toBe(1);
+      expect(mapped.toolCall.removedLines).toBe(1);
     }
+  });
+
+  it("computes exact line diff stats and maps plan entries", () => {
+    const stats = computeLineDiffStats("a\nb\nc", "a\nx\ny\nc");
+    expect(stats.addedLines).toBe(2);
+    expect(stats.removedLines).toBe(1);
+
+    const planEvent = mapSessionUpdate({
+      sessionId: "sess-plan",
+      update: {
+        sessionUpdate: "plan",
+        entries: [
+          { content: "Step one", status: "completed" },
+          { content: "Step two", status: "in_progress" }
+        ]
+      }
+    });
+    expect(planEvent).toEqual({
+      type: "plan",
+      sessionId: "sess-plan",
+      steps: [
+        { content: "Step one", status: "completed" },
+        { content: "Step two", status: "in_progress" }
+      ]
+    });
   });
 
   it("maps permission request preserving exact provider options", () => {

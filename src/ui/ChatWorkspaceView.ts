@@ -1,5 +1,5 @@
 import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
-import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
+import { extractModifiedVaultNotes, summarizeTouchedNotes } from "../context/SessionNotesTracker";
 import {
   AttachmentRecord,
   ChatMessage,
@@ -50,7 +50,8 @@ export class ChatWorkspaceView extends ItemView {
         if (conv) {
           this.callbacks.onForkMessage(conv.id, messageId);
         }
-      }
+      },
+      getVaultRootPath: () => this.callbacks.getVaultRootPath()
     });
     this.composer = new ComposerComponent({
       onSend: (text, attachments) => this.callbacks.onSendMessage(text, attachments),
@@ -203,6 +204,14 @@ export class ChatWorkspaceView extends ItemView {
           });
         }
 
+        const statsWrap = top.createSpan({ cls: "oaiw-diff-row-stats" });
+        if (note.addedLines > 0) {
+          statsWrap.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
+        }
+        if (note.removedLines > 0) {
+          statsWrap.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
+        }
+
         if (note.diffText) {
           const details = row.createEl("details", { cls: "oaiw-touched-note-diff-details" });
           details.createEl("summary", { text: "View diff" });
@@ -211,7 +220,8 @@ export class ChatWorkspaceView extends ItemView {
       }
     }
 
-    const label = notes.length === 1 ? "1 note modified" : `${notes.length} notes modified`;
+    const summary = summarizeTouchedNotes(notes);
+    const label = summary.fileCount === 1 ? "1 note changed" : `${summary.fileCount} notes changed`;
     const pill = this.touchedNotesEl.createEl("button", {
       type: "button",
       cls: `oaiw-touched-notes-pill ${this.notesExpanded ? "is-open" : ""}`,
@@ -220,6 +230,12 @@ export class ChatWorkspaceView extends ItemView {
     const iconSpan = pill.createSpan({ cls: "oaiw-touched-notes-icon" });
     setIcon(iconSpan, "file-diff");
     pill.createSpan({ text: label });
+    if (summary.totalAdded > 0) {
+      pill.createSpan({ cls: "oaiw-diff-stat-add", text: `+${summary.totalAdded}` });
+    }
+    if (summary.totalRemoved > 0) {
+      pill.createSpan({ cls: "oaiw-diff-stat-del", text: `-${summary.totalRemoved}` });
+    }
     const chevronSpan = pill.createSpan({ cls: "oaiw-touched-notes-chevron" });
     setIcon(chevronSpan, "chevron-up");
 

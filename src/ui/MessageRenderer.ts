@@ -1,9 +1,11 @@
 import { App, Component, MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
-import { ChatMessage, PermissionPromptItem, ToolCallItem } from "../types/domain";
+import { extractModifiedVaultNotes, summarizeTouchedNotes } from "../context/SessionNotesTracker";
+import { ChatMessage, PermissionPromptItem, PlanStepItem, ToolCallItem } from "../types/domain";
 
 export interface MessageRenderCallbacks {
   onRespondPermission: (requestId: string, optionId: string) => void;
   onForkMessage?: (messageId: string) => void;
+  getVaultRootPath: () => string;
 }
 
 export class MessageRenderer {
@@ -74,11 +76,10 @@ export class MessageRenderer {
       }
     }
 
-    if (msg.toolCalls && msg.toolCalls.length > 0) {
-      const toolsWrap = msgEl.createDiv({ cls: "oaiw-tools-list" });
-      for (const tool of msg.toolCalls) {
-        this.renderToolCard(toolsWrap, tool);
-      }
+    const hasTools = Boolean(msg.toolCalls && msg.toolCalls.length > 0);
+    const hasSteps = Boolean(msg.planSteps && msg.planSteps.length > 0);
+    if (msg.role === "assistant" && (hasTools || hasSteps)) {
+      this.renderWorkedGroup(msgEl, msg);
     }
 
     if (msg.text.trim().length > 0) {
@@ -102,29 +103,153 @@ export class MessageRenderer {
     }
 
     if (msg.role === "assistant" && msg.text.trim().length > 0) {
-      const actions = msgEl.createDiv({ cls: "oaiw-msg-actions" });
-      const copyBtn = actions.createEl("button", {
-        type: "button",
-        cls: "clickable-icon oaiw-msg-copy-btn",
-        attr: { "aria-label": "Copy message", title: "Copy message" }
-      });
-      setIcon(copyBtn, "copy");
-      copyBtn.addEventListener("click", async () => {
-        await navigator.clipboard.writeText(msg.text);
-        new Notice("Message copied to clipboard.");
-      });
+      this.renderFooterActions(msgEl, msg);
+    }
+  }
 
-      if (this.callbacks.onForkMessage) {
-        const forkBtn = actions.createEl("button", {
-          type: "button",
-          cls: "clickable-icon oaiw-msg-fork-btn",
-          attr: { "aria-label": "Fork conversation", title: "Fork conversation" }
-        });
-        setIcon(forkBtn, "git-branch");
-        forkBtn.addEventListener("click", () => {
-          this.callbacks.onForkMessage?.(msg.id);
-        });
+  private renderWorkedGroup(container: HTMLElement, msg: ChatMessage): void {
+    const details = container.createEl("details", { cls: "oaiw-worked-group" });
+    const summary = details.createEl("summary", { cls: "oaiw-worked-summary" });
+
+    const labelText = this.formatWorkedLabel(msg);
+    summary.createSpan({ cls: "oaiw-worked-label", text: labelText });
+
+    const steps = msg.planSteps ?? [];
+    if (steps.length > 0) {
+      const doneCount = steps.filter((s) => s.status === "completed").length;
+      summary.createSpan({
+        cls: "oaiw-worked-steps-badge",
+        text: `· ${doneCount}/${steps.length} steps`
+      });
+    }
+
+    const body = details.createDiv({ cls: "oaiw-worked-body" });
+
+    if (steps.length > 0) {
+      this.renderPlanSteps(body, steps);
+    }
+
+    if (msg.toolCalls && msg.toolCalls.length > 0) {
+      const toolsWrap = body.createDiv({ cls: "oaiw-tools-list" });
+      for (const tool of msg.toolCalls) {
+        this.renderToolCard(toolsWrap, tool);
       }
+    }
+  }
+
+  private formatWorkedLabel(msg: ChatMessage): string {
+    const tools = msg.toolCalls ?? [];
+    const anyRunning = tools.some((t) => t.status === "pending" || t.status === "in_progress");
+    if (!msg.completedAt && anyRunning) {
+      return "Working...";
+    }
+    const start = msg.startedAt ?? msg.createdAt;
+    const end = msg.completedAt ?? Date.now();
+    const diffSec = Math.max(1, Math.round((end - start) / 1000));
+    if (diffSec < 60) {
+      return `Worked for ${diffSec}s`;
+    }
+    const mins = Math.floor(diffSec / 60);
+    const secs = diffSec % 60;
+    return secs > 0 ? `Worked for ${mins}m ${secs}s` : `Worked for ${mins}m`;
+  }
+
+  private renderPlanSteps(container: HTMLElement, steps: PlanStepItem[]): void {
+    const box = container.createDiv({ cls: "oaiw-plan-steps" });
+    for (const step of steps) {
+      const row = box.createDiv({ cls: `oaiw-plan-step is-${step.status}` });
+      const iconEl = row.createSpan({ cls: "oaiw-plan-step-icon" });
+      setIcon(
+        iconEl,
+        step.status === "completed" ? "check-circle-2" : step.status === "in_progress" ? "loader" : "circle"
+      );
+      row.createSpan({ cls: "oaiw-plan-step-text", text: step.content });
+    }
+  }
+
+  private renderFooterActions(msgEl: HTMLElement, msg: ChatMessage): void {
+    const actions = msgEl.createDiv({ cls: "oaiw-msg-actions" });
+
+    const copyBtn = actions.createEl("button", {
+      type: "button",
+      cls: "clickable-icon oaiw-msg-copy-btn",
+      attr: { "aria-label": "Copy message", title: "Copy message" }
+    });
+    setIcon(copyBtn, "copy");
+    copyBtn.addEventListener("click", async () => {
+      await navigator.clipboard.writeText(msg.text);
+      new Notice("Message copied to clipboard.");
+    });
+
+    if (this.callbacks.onForkMessage) {
+      const forkBtn = actions.createEl("button", {
+        type: "button",
+        cls: "clickable-icon oaiw-msg-fork-btn",
+        attr: { "aria-label": "Fork conversation", title: "Fork conversation" }
+      });
+      setIcon(forkBtn, "git-branch");
+      forkBtn.addEventListener("click", () => {
+        this.callbacks.onForkMessage?.(msg.id);
+      });
+    }
+
+    const touched = extractModifiedVaultNotes([msg], this.callbacks.getVaultRootPath());
+    if (touched.length > 0) {
+      const summary = summarizeTouchedNotes(touched);
+      const diffBtn = actions.createEl("button", {
+        type: "button",
+        cls: "oaiw-msg-diff-btn",
+        attr: { "aria-expanded": "false", "aria-label": "Modified files in this turn" }
+      });
+      diffBtn.createSpan({
+        text: summary.fileCount === 1 ? "1 file" : `${summary.fileCount} files`
+      });
+      if (summary.totalAdded > 0) {
+        diffBtn.createSpan({ cls: "oaiw-diff-stat-add", text: `+${summary.totalAdded}` });
+      }
+      if (summary.totalRemoved > 0) {
+        diffBtn.createSpan({ cls: "oaiw-diff-stat-del", text: `-${summary.totalRemoved}` });
+      }
+      const chev = diffBtn.createSpan({ cls: "oaiw-msg-diff-chevron" });
+      setIcon(chev, "chevron-down");
+
+      const panel = msgEl.createDiv({ cls: "oaiw-msg-diff-panel is-hidden" });
+      for (const note of touched) {
+        const row = panel.createDiv({ cls: "oaiw-touched-note-row" });
+        const top = row.createDiv({ cls: "oaiw-touched-note-main" });
+        top.createSpan({ cls: `oaiw-touched-note-badge is-${note.action}`, text: note.action });
+        if (note.action === "deleted") {
+          top.createSpan({ cls: "oaiw-touched-note-path is-deleted", text: note.vaultPath });
+        } else {
+          const link = top.createEl("button", {
+            type: "button",
+            cls: "oaiw-touched-note-link",
+            text: note.vaultPath
+          });
+          link.addEventListener("click", () => {
+            void this.app.workspace.openLinkText(note.vaultPath, "", false);
+          });
+        }
+        const statsWrap = top.createSpan({ cls: "oaiw-diff-row-stats" });
+        if (note.addedLines > 0) {
+          statsWrap.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
+        }
+        if (note.removedLines > 0) {
+          statsWrap.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
+        }
+        if (note.diffText) {
+          const details = row.createEl("details", { cls: "oaiw-touched-note-diff-details" });
+          details.createEl("summary", { text: "View diff" });
+          details.createEl("pre", { cls: "oaiw-tool-diff", text: note.diffText });
+        }
+      }
+
+      diffBtn.addEventListener("click", () => {
+        const isOpen = !panel.hasClass("is-hidden");
+        panel.toggleClass("is-hidden", isOpen);
+        diffBtn.toggleClass("is-open", !isOpen);
+        diffBtn.setAttr("aria-expanded", isOpen ? "false" : "true");
+      });
     }
   }
 

@@ -1038,3 +1038,151 @@
 .oaiw-touched-note-diff-details summary {
   cursor: pointer;
 }
+
+/* Worked-for grouping, plan steps, and green/red diff counters */
+.oaiw-worked-group {
+  width: 100%;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.oaiw-worked-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  user-select: none;
+  padding: 2px 0;
+}
+
+.oaiw-worked-summary::-webkit-details-marker {
+  display: none;
+}
+
+.oaiw-worked-summary::after {
+  content: "›";
+  font-size: 13px;
+  opacity: 0.7;
+  transition: transform 140ms ease;
+}
+
+.oaiw-worked-group[open] > .oaiw-worked-summary::after {
+  transform: rotate(90deg);
+}
+
+.oaiw-worked-summary:hover {
+  color: var(--text-normal);
+}
+
+.oaiw-worked-steps-badge {
+  color: var(--text-normal);
+  opacity: 0.85;
+}
+
+.oaiw-worked-body {
+  margin-top: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.oaiw-plan-steps {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 10px;
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  background: var(--background-secondary);
+}
+
+.oaiw-plan-step {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+}
+
+.oaiw-plan-step.is-completed {
+  color: var(--text-normal);
+}
+
+.oaiw-plan-step-icon {
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.oaiw-plan-step-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.oaiw-diff-stat-add {
+  color: var(--text-success);
+  font-weight: 500;
+}
+
+.oaiw-diff-stat-del {
+  color: var(--text-error);
+  font-weight: 500;
+}
+
+.oaiw-diff-row-stats {
+  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--font-ui-smaller);
+  flex-shrink: 0;
+}
+
+.oaiw-msg-actions button.oaiw-msg-diff-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 9999px;
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.oaiw-msg-actions button.oaiw-msg-diff-btn:hover,
+.oaiw-msg-actions button.oaiw-msg-diff-btn.is-open {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.oaiw-msg-diff-chevron {
+  display: inline-flex;
+  align-items: center;
+  transition: transform 140ms ease;
+}
+
+.oaiw-msg-diff-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.oaiw-msg-actions button.oaiw-msg-diff-btn.is-open .oaiw-msg-diff-chevron {
+  transform: rotate(180deg);
+}
+
+.oaiw-msg-diff-panel {
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 12px;
+  background: var(--background-secondary);
+  padding: 8px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}

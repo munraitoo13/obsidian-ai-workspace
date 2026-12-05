@@ -1,9 +1,10 @@
 import { AcpRequestPermissionParams, AcpSessionUpdateParams, AcpToolCallContent } from "../types/acp";
-import { PermissionOptionItem, SessionConfigOption, SlashCommandItem, ToolCallItem } from "../types/domain";
+import { PermissionOptionItem, PlanStepItem, SessionConfigOption, SlashCommandItem, ToolCallItem } from "../types/domain";
 
 export type MappedAgentEvent =
   | { type: "message_chunk"; sessionId: string; text: string }
   | { type: "tool_call"; sessionId: string; toolCall: ToolCallItem }
+  | { type: "plan"; sessionId: string; steps: PlanStepItem[] }
   | { type: "session_title"; sessionId: string; title: string }
   | { type: "available_commands"; sessionId: string; commands: SlashCommandItem[] }
   | { type: "config_options"; sessionId: string; configOptions: SessionConfigOption[] }
@@ -24,15 +25,61 @@ function mapToolStatus(status?: string): ToolCallItem["status"] {
   return "pending";
 }
 
-function extractToolOutputs(content: unknown): { outputText?: string; diffText?: string } {
+export function computeLineDiffStats(
+  oldText: string,
+  newText: string
+): { addedLines: number; removedLines: number; formattedDiff: string } {
+  const oldLines = oldText.length === 0 ? [] : oldText.split("\n");
+  const newLines = newText.length === 0 ? [] : newText.split("\n");
+
+  let prefix = 0;
+  while (prefix < oldLines.length && prefix < newLines.length && oldLines[prefix] === newLines[prefix]) {
+    prefix++;
+  }
+
+  let oldEnd = oldLines.length - 1;
+  let newEnd = newLines.length - 1;
+  while (oldEnd >= prefix && newEnd >= prefix && oldLines[oldEnd] === newLines[newEnd]) {
+    oldEnd--;
+    newEnd--;
+  }
+
+  const removedSlice = oldLines.slice(prefix, oldEnd + 1);
+  const addedSlice = newLines.slice(prefix, newEnd + 1);
+
+  const formattedLines = [
+    ...removedSlice.map((line) => `- ${line}`),
+    ...addedSlice.map((line) => `+ ${line}`)
+  ];
+
+  return {
+    addedLines: addedSlice.length,
+    removedLines: removedSlice.length,
+    formattedDiff: formattedLines.join("\n")
+  };
+}
+
+function extractToolOutputs(content: unknown): {
+  outputText?: string;
+  diffText?: string;
+  addedLines?: number;
+  removedLines?: number;
+} {
   if (!Array.isArray(content)) return {};
   const outputs: string[] = [];
   const diffs: string[] = [];
+  let totalAdded = 0;
+  let totalRemoved = 0;
+  let hasDiff = false;
 
   for (const item of content as AcpToolCallContent[]) {
     if (item.type === "diff" && typeof item.oldText === "string" && typeof item.newText === "string") {
+      hasDiff = true;
+      const stats = computeLineDiffStats(item.oldText, item.newText);
+      totalAdded += stats.addedLines;
+      totalRemoved += stats.removedLines;
       const header = item.path ? `--- ${item.path}\n+++ ${item.path}\n` : "";
-      diffs.push(`${header}- ${item.oldText}\n+ ${item.newText}`);
+      diffs.push(`${header}${stats.formattedDiff}`);
     } else if (item.type === "content" && item.content?.text) {
       outputs.push(item.content.text);
     } else if (typeof item.text === "string") {
@@ -42,7 +89,9 @@ function extractToolOutputs(content: unknown): { outputText?: string; diffText?:
 
   return {
     outputText: outputs.length > 0 ? outputs.join("\n") : undefined,
-    diffText: diffs.length > 0 ? diffs.join("\n\n") : undefined
+    diffText: diffs.length > 0 ? diffs.join("\n\n") : undefined,
+    addedLines: hasDiff ? totalAdded : undefined,
+    removedLines: hasDiff ? totalRemoved : undefined
   };
 }
 
@@ -67,7 +116,7 @@ export function mapSessionUpdate(params: AcpSessionUpdateParams): MappedAgentEve
       const locations = Array.isArray(update.locations)
         ? update.locations.map((l) => l.path).filter((p): p is string => Boolean(p))
         : undefined;
-      const { outputText, diffText } = extractToolOutputs(update.content);
+      const { outputText, diffText, addedLines, removedLines } = extractToolOutputs(update.content);
       const rawOutputText =
         !outputText && update.rawOutput !== undefined ? JSON.stringify(update.rawOutput, null, 2) : outputText;
 
@@ -82,9 +131,27 @@ export function mapSessionUpdate(params: AcpSessionUpdateParams): MappedAgentEve
           locations,
           rawInput: update.rawInput !== undefined ? JSON.stringify(update.rawInput, null, 2) : undefined,
           outputText: rawOutputText,
-          diffText
+          diffText,
+          addedLines,
+          removedLines
         }
       };
+    }
+
+    case "plan": {
+      const rawEntries = (update["entries"] as Array<{ content?: string; status?: string }> | undefined) ?? [];
+      const steps: PlanStepItem[] = rawEntries
+        .filter((e) => typeof e.content === "string" && e.content.trim().length > 0)
+        .map((e) => ({
+          content: String(e.content),
+          status:
+            e.status === "completed"
+              ? "completed"
+              : e.status === "in_progress"
+                ? "in_progress"
+                : "pending"
+        }));
+      return { type: "plan", sessionId, steps };
     }
 
     case "session_info_update": {
