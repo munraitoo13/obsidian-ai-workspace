@@ -1,4 +1,5 @@
 import path from "path";
+import { computeStatsFromRawInput } from "../acp/EventMapper";
 import { ChatMessage, ToolCallItem } from "../types/domain";
 
 export type NoteMutationAction = "created" | "edited" | "deleted";
@@ -112,10 +113,15 @@ export function extractModifiedVaultNotes(
       const action = classifyToolMutation(tool);
       if (!action) continue;
 
-      const fallbackStats =
-        tool.addedLines === undefined && tool.removedLines === undefined
-          ? countFallbackDiffLines(tool.diffText)
-          : { added: tool.addedLines ?? 0, removed: tool.removedLines ?? 0 };
+      let fallbackStats = { added: tool.addedLines ?? 0, removed: tool.removedLines ?? 0 };
+      if (tool.addedLines === undefined && tool.removedLines === undefined) {
+        const fromRaw = computeStatsFromRawInput(tool.rawInput);
+        if (fromRaw) {
+          fallbackStats = { added: fromRaw.addedLines, removed: fromRaw.removedLines };
+        } else {
+          fallbackStats = countFallbackDiffLines(tool.diffText);
+        }
+      }
 
       const candidates = collectCandidatePaths(tool);
       for (const rawPath of candidates) {

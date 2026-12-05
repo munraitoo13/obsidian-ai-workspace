@@ -76,4 +76,36 @@ describe("SessionNotesTracker", () => {
       totalRemoved: 1
     });
   });
+
+  it("counts added lines from rawInput Content for newly created notes without diffText", () => {
+    const vaultRoot = "/home/user/Vault";
+    const messages: ChatMessage[] = [
+      {
+        id: "m2",
+        conversationId: "c1",
+        role: "assistant",
+        text: "",
+        createdAt: 2000,
+        sequence: 2,
+        toolCalls: [
+          {
+            id: "t-write",
+            title: "File 00. Inbox/Quick Recipes.md",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Vault/00. Inbox/Quick Recipes.md"],
+            rawInput: JSON.stringify({
+              Content: "---\ndate: 2026-12-05\n---\n\n## Simple Meals\n\n- Eggs\n",
+              Path: "/home/user/Vault/00. Inbox/Quick Recipes.md"
+            })
+          }
+        ]
+      }
+    ];
+
+    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    expect(notes).toHaveLength(1);
+    expect(notes[0]?.addedLines).toBe(7);
+    expect(notes[0]?.removedLines).toBe(0);
+  });
 });

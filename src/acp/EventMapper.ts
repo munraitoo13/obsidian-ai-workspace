@@ -59,6 +59,57 @@ export function computeLineDiffStats(
   };
 }
 
+export function computeStatsFromRawInput(
+  rawInput: unknown
+): { addedLines: number; removedLines: number } | null {
+  if (!rawInput) return null;
+  let obj: Record<string, unknown> | null = null;
+  if (typeof rawInput === "string") {
+    try {
+      obj = JSON.parse(rawInput) as Record<string, unknown>;
+    } catch {
+      return null;
+    }
+  } else if (typeof rawInput === "object") {
+    obj = rawInput as Record<string, unknown>;
+  }
+  if (!obj) return null;
+
+  const content =
+    typeof obj["Content"] === "string"
+      ? obj["Content"]
+      : typeof obj["content"] === "string"
+        ? obj["content"]
+        : null;
+  if (content !== null) {
+    const trimmed = content.endsWith("\n") ? content.slice(0, -1) : content;
+    const lineCount = trimmed.length === 0 ? 0 : trimmed.split("\n").length;
+    return { addedLines: lineCount, removedLines: 0 };
+  }
+
+  if (typeof obj["Target"] === "string" && typeof obj["Replacement"] === "string") {
+    const stats = computeLineDiffStats(obj["Target"], obj["Replacement"]);
+    return { addedLines: stats.addedLines, removedLines: stats.removedLines };
+  }
+
+  if (Array.isArray(obj["Edits"])) {
+    let addedLines = 0;
+    let removedLines = 0;
+    let matched = false;
+    for (const edit of obj["Edits"] as Array<Record<string, unknown>>) {
+      if (typeof edit["Target"] === "string" && typeof edit["Replacement"] === "string") {
+        matched = true;
+        const stats = computeLineDiffStats(edit["Target"], edit["Replacement"]);
+        addedLines += stats.addedLines;
+        removedLines += stats.removedLines;
+      }
+    }
+    if (matched) return { addedLines, removedLines };
+  }
+
+  return null;
+}
+
 function extractToolOutputs(content: unknown): {
   outputText?: string;
   diffText?: string;
@@ -73,9 +124,9 @@ function extractToolOutputs(content: unknown): {
   let hasDiff = false;
 
   for (const item of content as AcpToolCallContent[]) {
-    if (item.type === "diff" && typeof item.oldText === "string" && typeof item.newText === "string") {
+    if (item.type === "diff" && (typeof item.oldText === "string" || typeof item.newText === "string")) {
       hasDiff = true;
-      const stats = computeLineDiffStats(item.oldText, item.newText);
+      const stats = computeLineDiffStats(item.oldText ?? "", item.newText ?? "");
       totalAdded += stats.addedLines;
       totalRemoved += stats.removedLines;
       const header = item.path ? `--- ${item.path}\n+++ ${item.path}\n` : "";
@@ -117,6 +168,10 @@ export function mapSessionUpdate(params: AcpSessionUpdateParams): MappedAgentEve
         ? update.locations.map((l) => l.path).filter((p): p is string => Boolean(p))
         : undefined;
       const { outputText, diffText, addedLines, removedLines } = extractToolOutputs(update.content);
+      const rawStats =
+        addedLines === undefined && removedLines === undefined
+          ? computeStatsFromRawInput(update.rawInput)
+          : null;
       const rawOutputText =
         !outputText && update.rawOutput !== undefined ? JSON.stringify(update.rawOutput, null, 2) : outputText;
 
@@ -132,8 +187,8 @@ export function mapSessionUpdate(params: AcpSessionUpdateParams): MappedAgentEve
           rawInput: update.rawInput !== undefined ? JSON.stringify(update.rawInput, null, 2) : undefined,
           outputText: rawOutputText,
           diffText,
-          addedLines,
-          removedLines
+          addedLines: addedLines ?? rawStats?.addedLines,
+          removedLines: removedLines ?? rawStats?.removedLines
         }
       };
     }
