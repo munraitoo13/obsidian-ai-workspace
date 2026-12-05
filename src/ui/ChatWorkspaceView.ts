@@ -277,6 +277,7 @@ export class ChatWorkspaceView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.composer.closeMenus();
     this.contentEl.empty();
   }
 }

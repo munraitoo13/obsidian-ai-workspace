@@ -20,6 +20,12 @@ export class ComposerComponent {
   private sendBtnEl: HTMLButtonElement | null = null;
   private openMenu: { optId: string; menu: Menu } | null = null;
   private justClosedOptId: string | null = null;
+  private compactPopover: {
+    root: HTMLElement;
+    activeSubmenu: HTMLElement | null;
+    btn: HTMLElement;
+    cleanup: () => void;
+  } | null = null;
   private sendOnEnter = true;
 
   constructor(callbacks: ComposerCallbacks, sendOnEnter = true) {
@@ -27,7 +33,16 @@ export class ComposerComponent {
     this.sendOnEnter = sendOnEnter;
   }
 
+  closeMenus(): void {
+    this.closeCompactPopover();
+    if (this.openMenu) {
+      this.openMenu.menu.hide();
+      this.openMenu = null;
+    }
+  }
+
   render(container: HTMLElement, isRunning: boolean): void {
+    this.closeCompactPopover();
     const previousText = this.textareaEl?.value ?? "";
     container.empty();
     this.sendBtnEl = null;
@@ -111,77 +126,12 @@ export class ComposerComponent {
       }
     }
 
-    compactBtn.addEventListener("pointerdown", () => {
-      if (this.openMenu?.optId === "__compact__") {
-        this.justClosedOptId = "__compact__";
-        this.openMenu.menu.hide();
-      }
-    });
-
     compactBtn.addEventListener("click", () => {
-      if (this.justClosedOptId === "__compact__") {
-        this.justClosedOptId = null;
+      if (this.compactPopover) {
+        this.closeCompactPopover();
         return;
       }
-
-      compactBtn.addClass("is-open");
-      compactBtn.setAttr("aria-expanded", "true");
-
-      const menu = new Menu();
-      this.openMenu = { optId: "__compact__", menu };
-
-      menu.addItem((item) =>
-        item
-          .setTitle("Attach file")
-          .setIcon("paperclip")
-          .onClick(() => fileInput.click())
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Add vault context (@)")
-          .setIcon("at-sign")
-          .onClick(() => this.triggerVaultContext())
-      );
-      menu.addItem((item) =>
-        item
-          .setTitle("Insert slash command (/)")
-          .setIcon("slash")
-          .onClick(() => this.triggerSlashCommand())
-      );
-
-      if (configOptions.length > 0) {
-        menu.addSeparator();
-        for (const opt of configOptions) {
-          const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
-          menu.addItem((item) =>
-            item
-              .setTitle(`${opt.name}: ${activeChoice?.name ?? opt.currentValue}`)
-              .setIcon("chevron-right")
-              .onClick(() => {
-                const subMenu = new Menu();
-                for (const choice of opt.options) {
-                  subMenu.addItem((subItem) =>
-                    subItem
-                      .setTitle(choice.name)
-                      .setChecked(choice.value === opt.currentValue)
-                      .onClick(() => void this.callbacks.onConfigChange(opt.id, choice.value))
-                  );
-                }
-                this.showMenuClearOfButton(subMenu, compactBtn);
-              })
-          );
-        }
-      }
-
-      menu.onHide(() => {
-        if (this.openMenu?.menu === menu) {
-          this.openMenu = null;
-        }
-        compactBtn.removeClass("is-open");
-        compactBtn.setAttr("aria-expanded", "false");
-      });
-
-      this.showMenuClearOfButton(menu, compactBtn);
+      this.openCompactPopover(compactBtn, fileInput, configOptions);
     });
 
     const rightTools = toolbar.createDiv({ cls: "oaiw-composer-tools-right" });
@@ -274,6 +224,159 @@ export class ComposerComponent {
     this.textareaEl.style.overflowY = this.textareaEl.scrollHeight > 220 ? "auto" : "hidden";
     this.updateSendButtonVisibility();
     this.textareaEl.focus();
+  }
+
+  private closeCompactPopover(): void {
+    if (!this.compactPopover) return;
+    const { cleanup } = this.compactPopover;
+    this.compactPopover = null;
+    cleanup();
+  }
+
+  private openCompactPopover(
+    btn: HTMLElement,
+    fileInput: HTMLInputElement,
+    configOptions: SessionConfigOption[]
+  ): void {
+    this.closeMenus();
+
+    const root = document.body.createDiv({ cls: "menu oaiw-compact-menu" });
+    btn.addClass("is-open");
+    btn.setAttr("aria-expanded", "true");
+
+    const hideSubmenu = () => {
+      if (this.compactPopover?.activeSubmenu) {
+        this.compactPopover.activeSubmenu.remove();
+        this.compactPopover.activeSubmenu = null;
+      }
+      root.querySelectorAll(".oaiw-submenu-trigger.is-active").forEach((el) => {
+        el.removeClass("is-active");
+      });
+    };
+
+    const addActionRow = (title: string, iconName: string, action: () => void) => {
+      const item = root.createDiv({ cls: "menu-item" });
+      const iconEl = item.createDiv({ cls: "menu-item-icon" });
+      setIcon(iconEl, iconName);
+      item.createDiv({ cls: "menu-item-title", text: title });
+      item.addEventListener("mouseenter", hideSubmenu);
+      item.addEventListener("click", () => {
+        this.closeCompactPopover();
+        action();
+      });
+    };
+
+    addActionRow("Attach file", "paperclip", () => fileInput.click());
+    addActionRow("Add vault context (@)", "at-sign", () => this.triggerVaultContext());
+    addActionRow("Insert slash command (/)", "slash", () => this.triggerSlashCommand());
+
+    if (configOptions.length > 0) {
+      root.createDiv({ cls: "menu-separator" });
+      for (const opt of configOptions) {
+        const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
+        const trigger = root.createDiv({ cls: "menu-item oaiw-submenu-trigger" });
+        const labelWrap = trigger.createDiv({ cls: "menu-item-title oaiw-submenu-label" });
+        labelWrap.createSpan({ text: opt.name });
+        labelWrap.createSpan({
+          cls: "oaiw-submenu-value",
+          text: activeChoice?.name ?? opt.currentValue
+        });
+        const arrowEl = trigger.createSpan({ cls: "oaiw-submenu-arrow" });
+        setIcon(arrowEl, "chevron-right");
+
+        const openSubmenu = () => {
+          hideSubmenu();
+          trigger.addClass("is-active");
+          const submenu = document.body.createDiv({ cls: "menu oaiw-compact-submenu" });
+          for (const choice of opt.options) {
+            const isSelected = choice.value === opt.currentValue;
+            const choiceEl = submenu.createDiv({
+              cls: `menu-item oaiw-submenu-choice${isSelected ? " is-selected" : ""}`
+            });
+            choiceEl.createDiv({ cls: "menu-item-title", text: choice.name });
+            if (isSelected) {
+              const checkEl = choiceEl.createSpan({ cls: "oaiw-submenu-check" });
+              setIcon(checkEl, "check");
+            }
+            choiceEl.addEventListener("click", () => {
+              this.closeCompactPopover();
+              void this.callbacks.onConfigChange(opt.id, choice.value);
+            });
+          }
+
+          const rootRect = root.getBoundingClientRect();
+          const triggerRect = trigger.getBoundingClientRect();
+          const subRect = submenu.getBoundingClientRect();
+
+          let left = rootRect.right + 4;
+          if (left + subRect.width > window.innerWidth - 8) {
+            left = Math.max(8, rootRect.left - subRect.width - 4);
+          }
+          const top = Math.min(
+            Math.max(8, triggerRect.top - 4),
+            Math.max(8, window.innerHeight - subRect.height - 8)
+          );
+          submenu.style.left = `${left}px`;
+          submenu.style.top = `${top}px`;
+
+          if (this.compactPopover) {
+            this.compactPopover.activeSubmenu = submenu;
+          }
+        };
+
+        trigger.addEventListener("mouseenter", openSubmenu);
+        trigger.addEventListener("click", (event) => {
+          event.stopPropagation();
+          openSubmenu();
+        });
+      }
+    }
+
+    const btnRect = btn.getBoundingClientRect();
+    const rootRect = root.getBoundingClientRect();
+    let top = btnRect.bottom + 6;
+    if (btnRect.bottom + 6 + rootRect.height > window.innerHeight - 8) {
+      top = Math.max(8, btnRect.top - rootRect.height - 6);
+    }
+    const left = Math.min(
+      Math.max(8, btnRect.left),
+      Math.max(8, window.innerWidth - rootRect.width - 8)
+    );
+    root.style.top = `${top}px`;
+    root.style.left = `${left}px`;
+
+    const onPointerDown = (event: PointerEvent) => {
+      const target = event.target as Node | null;
+      if (!target) return;
+      if (root.contains(target)) return;
+      if (this.compactPopover?.activeSubmenu?.contains(target)) return;
+      if (btn.contains(target)) return;
+      this.closeCompactPopover();
+    };
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        this.closeCompactPopover();
+      }
+    };
+
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+
+    this.compactPopover = {
+      root,
+      activeSubmenu: null,
+      btn,
+      cleanup: () => {
+        document.removeEventListener("pointerdown", onPointerDown, true);
+        document.removeEventListener("keydown", onKeyDown, true);
+        hideSubmenu();
+        root.remove();
+        btn.removeClass("is-open");
+        btn.setAttr("aria-expanded", "false");
+      }
+    };
   }
 
   private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): HTMLButtonElement {
