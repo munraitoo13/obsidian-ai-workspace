@@ -67,7 +67,16 @@ export class ComposerComponent {
     const toolbar = box.createDiv({ cls: "oaiw-composer-toolbar" });
     const leftTools = toolbar.createDiv({ cls: "oaiw-composer-tools-left" });
 
-    const attachBtn = leftTools.createEl("button", {
+    const compactBtn = leftTools.createEl("button", {
+      type: "button",
+      cls: "clickable-icon oaiw-icon-btn oaiw-compact-menu-btn",
+      attr: { "aria-label": "Workspace actions", "aria-haspopup": "menu", "aria-expanded": "false" }
+    });
+    setIcon(compactBtn, "plus");
+
+    const fullLeft = leftTools.createDiv({ cls: "oaiw-composer-full-left" });
+
+    const attachBtn = fullLeft.createEl("button", {
       type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Attach file", title: "Attach file" }
@@ -75,7 +84,7 @@ export class ComposerComponent {
     setIcon(attachBtn, "paperclip");
     attachBtn.addEventListener("click", () => fileInput.click());
 
-    const contextBtn = leftTools.createEl("button", {
+    const contextBtn = fullLeft.createEl("button", {
       type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Add vault context (@)", title: "Add vault context (@)" }
@@ -83,7 +92,7 @@ export class ComposerComponent {
     setIcon(contextBtn, "at-sign");
     contextBtn.addEventListener("click", () => this.triggerVaultContext());
 
-    const slashBtn = leftTools.createEl("button", {
+    const slashBtn = fullLeft.createEl("button", {
       type: "button",
       cls: "clickable-icon oaiw-icon-btn",
       attr: { "aria-label": "Insert slash command (/)", title: "Insert slash command (/)" }
@@ -96,15 +105,89 @@ export class ComposerComponent {
     const modeOption = configOptions.find((o) => o.id === "mode");
 
     if (leftOptions.length > 0) {
-      const pickersWrap = leftTools.createDiv({ cls: "oaiw-composer-pickers" });
+      const pickersWrap = fullLeft.createDiv({ cls: "oaiw-composer-pickers" });
       for (const opt of leftOptions) {
         this.renderPickerButton(pickersWrap, opt);
       }
     }
 
+    compactBtn.addEventListener("pointerdown", () => {
+      if (this.openMenu?.optId === "__compact__") {
+        this.justClosedOptId = "__compact__";
+        this.openMenu.menu.hide();
+      }
+    });
+
+    compactBtn.addEventListener("click", () => {
+      if (this.justClosedOptId === "__compact__") {
+        this.justClosedOptId = null;
+        return;
+      }
+
+      compactBtn.addClass("is-open");
+      compactBtn.setAttr("aria-expanded", "true");
+
+      const menu = new Menu();
+      this.openMenu = { optId: "__compact__", menu };
+
+      menu.addItem((item) =>
+        item
+          .setTitle("Attach file")
+          .setIcon("paperclip")
+          .onClick(() => fileInput.click())
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Add vault context (@)")
+          .setIcon("at-sign")
+          .onClick(() => this.triggerVaultContext())
+      );
+      menu.addItem((item) =>
+        item
+          .setTitle("Insert slash command (/)")
+          .setIcon("slash")
+          .onClick(() => this.triggerSlashCommand())
+      );
+
+      if (configOptions.length > 0) {
+        menu.addSeparator();
+        for (const opt of configOptions) {
+          const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
+          menu.addItem((item) =>
+            item
+              .setTitle(`${opt.name}: ${activeChoice?.name ?? opt.currentValue}`)
+              .setIcon("chevron-right")
+              .onClick(() => {
+                const subMenu = new Menu();
+                for (const choice of opt.options) {
+                  subMenu.addItem((subItem) =>
+                    subItem
+                      .setTitle(choice.name)
+                      .setChecked(choice.value === opt.currentValue)
+                      .onClick(() => void this.callbacks.onConfigChange(opt.id, choice.value))
+                  );
+                }
+                this.showMenuClearOfButton(subMenu, compactBtn);
+              })
+          );
+        }
+      }
+
+      menu.onHide(() => {
+        if (this.openMenu?.menu === menu) {
+          this.openMenu = null;
+        }
+        compactBtn.removeClass("is-open");
+        compactBtn.setAttr("aria-expanded", "false");
+      });
+
+      this.showMenuClearOfButton(menu, compactBtn);
+    });
+
     const rightTools = toolbar.createDiv({ cls: "oaiw-composer-tools-right" });
     if (modeOption) {
-      this.renderPickerButton(rightTools, modeOption);
+      const modeBtn = this.renderPickerButton(rightTools, modeOption);
+      modeBtn.addClass("oaiw-composer-mode-picker");
     }
 
     if (isRunning) {
@@ -193,7 +276,7 @@ export class ComposerComponent {
     this.textareaEl.focus();
   }
 
-  private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): void {
+  private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): HTMLButtonElement {
     const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
     const btn = parent.createEl("button", {
       type: "button",
@@ -244,22 +327,28 @@ export class ComposerComponent {
         btn.setAttr("aria-expanded", "false");
       });
 
-      const rect = btn.getBoundingClientRect();
-      menu.showAtPosition({ x: rect.left, y: rect.bottom + 6 });
-
-      const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
-      if (menuEl) {
-        const menuRect = menuEl.getBoundingClientRect();
-        if (rect.bottom + 6 + menuRect.height > window.innerHeight - 8) {
-          menuEl.style.top = `${Math.max(8, rect.top - menuRect.height - 6)}px`;
-        } else {
-          menuEl.style.top = `${rect.bottom + 6}px`;
-        }
-        if (rect.left + menuRect.width > window.innerWidth - 8) {
-          menuEl.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
-        }
-      }
+      this.showMenuClearOfButton(menu, btn);
     });
+
+    return btn;
+  }
+
+  private showMenuClearOfButton(menu: Menu, btn: HTMLElement): void {
+    const rect = btn.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left, y: rect.bottom + 6 });
+
+    const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+    if (menuEl) {
+      const menuRect = menuEl.getBoundingClientRect();
+      if (rect.bottom + 6 + menuRect.height > window.innerHeight - 8) {
+        menuEl.style.top = `${Math.max(8, rect.top - menuRect.height - 6)}px`;
+      } else {
+        menuEl.style.top = `${rect.bottom + 6}px`;
+      }
+      if (rect.left + menuRect.width > window.innerWidth - 8) {
+        menuEl.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
+      }
+    }
   }
 
   private updateSendButtonVisibility(): void {

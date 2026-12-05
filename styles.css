@@ -208,6 +208,8 @@
 }
 
 .oaiw-composer-box {
+  container-type: inline-size;
+  container-name: composer;
   pointer-events: auto;
   border: 1px solid var(--background-modifier-border);
   border-radius: 18px;
@@ -1318,4 +1320,31 @@
   font-size: var(--font-ui-small);
   color: var(--text-normal);
   cursor: pointer;
+}
+
+/* Responsive compact + menu for narrow composer panes */
+.oaiw-composer-full-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.oaiw-composer-box button.oaiw-compact-menu-btn {
+  display: none;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  align-items: center;
+  justify-content: center;
+}
+
+@container composer (max-width: 440px) {
+  .oaiw-composer-full-left,
+  .oaiw-composer-box button.oaiw-composer-mode-picker {
+    display: none;
+  }
+
+  .oaiw-composer-box button.oaiw-compact-menu-btn {
+    display: inline-flex;
+  }
 }
