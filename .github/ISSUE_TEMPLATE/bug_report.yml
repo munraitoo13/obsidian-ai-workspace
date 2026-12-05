@@ -1,0 +1,53 @@
+name: Bug report
+description: Report a defect in Obsidian AI Workspace.
+labels:
+  - bug
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: Problem description
+      description: Describe the bug clearly.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: List each step to reproduce the bug.
+      placeholder: |
+        1. Open Obsidian AI Workspace.
+        2. Send a prompt.
+        3. Observe the error.
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result and actual result
+      description: State what you expected and what happened instead.
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Provide your Obsidian version, plugin version, operating system, and ACP provider CLI version.
+      placeholder: |
+        - Obsidian version:
+        - Plugin version:
+        - Operating system:
+        - ACP provider CLI version:
+    validations:
+      required: true
+
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Sanitized diagnostics or console output
+      description: Paste relevant logs here. Do not paste secrets, tokens, or private Vault data.
+    validations:
+      required: false

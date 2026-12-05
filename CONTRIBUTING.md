@@ -16,3 +16,7 @@ We welcome contributions to Obsidian AI Workspace.
 - Never log tokens, secrets, or full environment variables.
 - Never add `--dangerously-skip-permissions` or bypass provider permission prompts.
 - Include unit tests for protocol mapping, persistence, and context filters.
+
+## Code of Conduct
+
+Follow the [Code of Conduct](CODE_OF_CONDUCT.md) in all project issues, pull requests, and discussions.
