@@ -18,6 +18,8 @@ export class ComposerComponent {
   private textareaEl: HTMLTextAreaElement | null = null;
   private chipsEl: HTMLElement | null = null;
   private sendBtnEl: HTMLButtonElement | null = null;
+  private openMenu: { optId: string; menu: Menu } | null = null;
+  private justClosedOptId: string | null = null;
   private sendOnEnter = true;
 
   constructor(callbacks: ComposerCallbacks, sendOnEnter = true) {
@@ -194,11 +196,24 @@ export class ComposerComponent {
     const chevron = btn.createSpan({ cls: "oaiw-picker-chevron" });
     setIcon(chevron, "chevron-down");
 
+    btn.addEventListener("pointerdown", () => {
+      if (this.openMenu?.optId === opt.id) {
+        this.justClosedOptId = opt.id;
+        this.openMenu.menu.hide();
+      }
+    });
+
     btn.addEventListener("click", () => {
+      if (this.justClosedOptId === opt.id) {
+        this.justClosedOptId = null;
+        return;
+      }
+
       btn.addClass("is-open");
       btn.setAttr("aria-expanded", "true");
 
       const menu = new Menu();
+      this.openMenu = { optId: opt.id, menu };
       for (const choice of opt.options) {
         menu.addItem((item) =>
           item
@@ -210,6 +225,9 @@ export class ComposerComponent {
         );
       }
       menu.onHide(() => {
+        if (this.openMenu?.menu === menu) {
+          this.openMenu = null;
+        }
         btn.removeClass("is-open");
         btn.setAttr("aria-expanded", "false");
       });
