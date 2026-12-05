@@ -1,5 +1,6 @@
 import { ItemView, Menu, WorkspaceLeaf, setIcon } from "obsidian";
 import { Conversation } from "../types/domain";
+import { ConfirmModal } from "./ConfirmModal";
 
 export const VIEW_TYPE_AGENT_SIDEBAR = "obsidian-ai-workspace-sidebar";
 
@@ -236,7 +237,14 @@ export class AgentSidebarView extends ItemView {
       m
         .setTitle("Delete")
         .setIcon("trash")
-        .onClick(() => this.callbacks.onDeleteConversation(conv.id));
+        .onClick(() => {
+          new ConfirmModal(this.app, {
+            title: "Delete conversation",
+            message: `Delete "${conv.title || "Untitled conversation"}"? This removes the conversation and its messages from the local database.`,
+            confirmLabel: "Delete",
+            onConfirm: () => this.callbacks.onDeleteConversation(conv.id)
+          }).open();
+        });
       const dom = (m as unknown as { dom?: HTMLElement }).dom;
       dom?.addClass("oaiw-menu-danger");
     });
