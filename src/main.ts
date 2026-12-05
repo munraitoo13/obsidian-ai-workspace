@@ -115,6 +115,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           onSelectConversation: (id) =>
             void this.controller.selectConversation(id).then(() => this.ensureChatView()),
           onRenameConversation: (id, title) => this.controller.renameConversation(id, title),
+          onTogglePinConversation: (id) => this.controller.togglePinConversation(id),
           onArchiveConversation: (id) => this.controller.archiveConversation(id),
           onDeleteConversation: (id) => this.controller.deleteConversation(id),
           onExportConversation: (id) => {

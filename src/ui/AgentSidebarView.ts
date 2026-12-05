@@ -9,6 +9,7 @@ export interface SidebarCallbacks {
   onNewConversation: () => void;
   onSelectConversation: (conversationId: string) => void;
   onRenameConversation: (conversationId: string, newTitle: string) => void;
+  onTogglePinConversation: (conversationId: string) => void;
   onArchiveConversation: (conversationId: string) => void;
   onDeleteConversation: (conversationId: string) => void;
   onExportConversation: (conversationId: string) => void;
@@ -20,6 +21,8 @@ export class AgentSidebarView extends ItemView {
   private searchQuery = "";
   private showArchived = false;
   private listEl: HTMLElement | null = null;
+  private activeMenu: { convId: string; menu: Menu } | null = null;
+  private justClosedConvId: string | null = null;
 
   constructor(leaf: WorkspaceLeaf, callbacks: SidebarCallbacks) {
     super(leaf);
@@ -45,6 +48,7 @@ export class AgentSidebarView extends ItemView {
 
     const topBar = root.createDiv({ cls: "oaiw-sidebar-header" });
     const newBtn = topBar.createEl("button", {
+      type: "button",
       cls: "oaiw-new-chat-btn mod-cta",
       attr: { "aria-label": "New conversation" }
     });
@@ -101,7 +105,12 @@ export class AgentSidebarView extends ItemView {
     const conversations = this.callbacks
       .getConversations()
       .filter((c) => c.archived === this.showArchived)
-      .filter((c) => !this.searchQuery || c.title.toLowerCase().includes(this.searchQuery));
+      .filter((c) => !this.searchQuery || c.title.toLowerCase().includes(this.searchQuery))
+      .sort((a, b) => {
+        const pinDiff = Number(Boolean(b.pinned)) - Number(Boolean(a.pinned));
+        if (pinDiff !== 0) return pinDiff;
+        return b.updatedAt - a.updatedAt;
+      });
 
     if (conversations.length === 0) {
       const empty = this.listEl.createDiv({ cls: "oaiw-sidebar-empty" });
@@ -123,11 +132,43 @@ export class AgentSidebarView extends ItemView {
 
       const mainRow = item.createDiv({ cls: "oaiw-conv-title-row" });
       mainRow.createSpan({ cls: "oaiw-conv-title", text: conv.title || "Untitled conversation" });
+
+      const rightIcons = mainRow.createDiv({ cls: "oaiw-conv-actions" });
       if (conv.status === "thinking" || conv.status === "running_tools") {
-        mainRow.createSpan({ cls: "oaiw-status-dot is-running", attr: { title: "Running" } });
+        rightIcons.createSpan({ cls: "oaiw-status-dot is-running", attr: { title: "Running" } });
       } else if (conv.status === "waiting_approval") {
-        mainRow.createSpan({ cls: "oaiw-status-dot is-waiting", attr: { title: "Needs approval" } });
+        rightIcons.createSpan({ cls: "oaiw-status-dot is-waiting", attr: { title: "Needs approval" } });
       }
+
+      if (conv.pinned) {
+        const pinIcon = rightIcons.createSpan({ cls: "oaiw-conv-pin-icon", attr: { "aria-label": "Pinned" } });
+        setIcon(pinIcon, "pin");
+      }
+
+      const moreBtn = rightIcons.createEl("button", {
+        type: "button",
+        cls: "clickable-icon oaiw-conv-more-btn",
+        attr: { "aria-label": "Conversation options" }
+      });
+      setIcon(moreBtn, "more-horizontal");
+
+      moreBtn.addEventListener("pointerdown", (e) => {
+        e.stopPropagation();
+        if (this.activeMenu?.convId === conv.id) {
+          this.justClosedConvId = conv.id;
+          this.activeMenu.menu.hide();
+        }
+      });
+
+      moreBtn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        if (this.justClosedConvId === conv.id) {
+          this.justClosedConvId = null;
+          return;
+        }
+        const rect = moreBtn.getBoundingClientRect();
+        this.openConversationMenu(conv, item, { position: { x: rect.left, y: rect.bottom + 4 } });
+      });
 
       const metaRow = item.createDiv({ cls: "oaiw-conv-meta" });
       metaRow.createSpan({ text: conv.providerId === "antigravity" ? "Antigravity" : conv.providerId });
@@ -142,39 +183,75 @@ export class AgentSidebarView extends ItemView {
       });
 
       item.addEventListener("contextmenu", (event) => {
-        const menu = new Menu();
-        menu.addItem((m) =>
-          m
-            .setTitle("Rename")
-            .setIcon("pencil")
-            .onClick(() => {
-              const next = window.prompt("Rename conversation", conv.title);
-              if (next && next.trim()) {
-                this.callbacks.onRenameConversation(conv.id, next.trim());
-              }
-            })
-        );
-        menu.addItem((m) =>
-          m
-            .setTitle("Export to Markdown")
-            .setIcon("file-text")
-            .onClick(() => this.callbacks.onExportConversation(conv.id))
-        );
-        menu.addItem((m) =>
-          m
-            .setTitle(conv.archived ? "Unarchive" : "Archive")
-            .setIcon("archive")
-            .onClick(() => this.callbacks.onArchiveConversation(conv.id))
-        );
-        menu.addSeparator();
-        menu.addItem((m) =>
-          m
-            .setTitle("Delete")
-            .setIcon("trash")
-            .onClick(() => this.callbacks.onDeleteConversation(conv.id))
-        );
-        menu.showAtMouseEvent(event);
+        event.preventDefault();
+        event.stopPropagation();
+        if (this.activeMenu) {
+          this.activeMenu.menu.hide();
+        }
+        this.openConversationMenu(conv, item, { mouseEvent: event });
       });
+    }
+  }
+
+  private openConversationMenu(
+    conv: Conversation,
+    rowEl: HTMLElement,
+    anchor: { mouseEvent?: MouseEvent; position?: { x: number; y: number } }
+  ): void {
+    const menu = new Menu();
+    this.activeMenu = { convId: conv.id, menu };
+    rowEl.addClass("is-menu-open");
+
+    menu.addItem((m) =>
+      m
+        .setTitle(conv.pinned ? "Unpin" : "Pin")
+        .setIcon("pin")
+        .onClick(() => this.callbacks.onTogglePinConversation(conv.id))
+    );
+    menu.addItem((m) =>
+      m
+        .setTitle("Rename")
+        .setIcon("pencil")
+        .onClick(() => {
+          const next = window.prompt("Rename conversation", conv.title);
+          if (next && next.trim()) {
+            this.callbacks.onRenameConversation(conv.id, next.trim());
+          }
+        })
+    );
+    menu.addItem((m) =>
+      m
+        .setTitle("Export to Markdown")
+        .setIcon("file-text")
+        .onClick(() => this.callbacks.onExportConversation(conv.id))
+    );
+    menu.addItem((m) =>
+      m
+        .setTitle(conv.archived ? "Unarchive" : "Archive")
+        .setIcon("archive")
+        .onClick(() => this.callbacks.onArchiveConversation(conv.id))
+    );
+    menu.addSeparator();
+    menu.addItem((m) => {
+      m
+        .setTitle("Delete")
+        .setIcon("trash")
+        .onClick(() => this.callbacks.onDeleteConversation(conv.id));
+      const dom = (m as unknown as { dom?: HTMLElement }).dom;
+      dom?.addClass("oaiw-menu-danger");
+    });
+
+    menu.onHide(() => {
+      if (this.activeMenu?.menu === menu) {
+        this.activeMenu = null;
+      }
+      rowEl.removeClass("is-menu-open");
+    });
+
+    if (anchor.mouseEvent) {
+      menu.showAtMouseEvent(anchor.mouseEvent);
+    } else if (anchor.position) {
+      menu.showAtPosition(anchor.position);
     }
   }
 
@@ -190,6 +267,7 @@ export class AgentSidebarView extends ItemView {
   }
 
   async onClose(): Promise<void> {
+    this.activeMenu?.menu.hide();
     this.contentEl.empty();
   }
 }

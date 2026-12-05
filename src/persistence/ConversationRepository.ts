@@ -34,6 +34,7 @@ export class ConversationRepository {
         modelId?: string;
         thoughtLevel?: string;
         modeId?: string;
+        pinned?: boolean;
       };
       const conv: Conversation = {
         id: String(row["id"]),
@@ -45,6 +46,7 @@ export class ConversationRepository {
         status: String(row["status"]) as ConversationStatus,
         workingDirectory: String(row["working_directory"] ?? ""),
         agentSessionId: row["agent_session_id"] ? String(row["agent_session_id"]) : undefined,
+        pinned: Boolean(meta.pinned),
         archived: Number(row["archived"] ?? 0) === 1,
         modelId: meta.modelId,
         thoughtLevel: meta.thoughtLevel,
@@ -92,7 +94,8 @@ export class ConversationRepository {
     const metaJson = JSON.stringify({
       modelId: conv.modelId,
       thoughtLevel: conv.thoughtLevel,
-      modeId: conv.modeId
+      modeId: conv.modeId,
+      pinned: Boolean(conv.pinned)
     });
     db.run(
       `INSERT INTO conversations (

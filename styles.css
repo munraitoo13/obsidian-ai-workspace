@@ -756,3 +756,59 @@
   -webkit-user-select: text;
   cursor: text;
 }
+
+/* Sidebar pin icon, hover ⋯ button, and destructive menu item */
+.oaiw-conv-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.oaiw-conv-pin-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  opacity: 0.75;
+}
+
+.oaiw-conv-pin-icon svg {
+  width: 13px;
+  height: 13px;
+}
+
+.oaiw-conv-item button.oaiw-conv-more-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border-radius: var(--radius-s);
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  color: var(--text-muted);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 120ms ease, background-color 120ms ease, color 120ms ease;
+}
+
+.oaiw-conv-item:hover button.oaiw-conv-more-btn,
+.oaiw-conv-item:focus-within button.oaiw-conv-more-btn,
+.oaiw-conv-item.is-menu-open button.oaiw-conv-more-btn {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.oaiw-conv-item button.oaiw-conv-more-btn:hover,
+.oaiw-conv-item.is-menu-open button.oaiw-conv-more-btn {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.menu-item.oaiw-menu-danger,
+.menu-item.oaiw-menu-danger .menu-item-icon,
+.menu-item.oaiw-menu-danger .menu-item-title {
+  color: var(--text-error);
+}

@@ -199,6 +199,14 @@ export class WorkspaceController {
     this.host.onStateChanged();
   }
 
+  togglePinConversation(conversationId: string): void {
+    const conv = this.conversations.find((c) => c.id === conversationId);
+    if (!conv) return;
+    conv.pinned = !conv.pinned;
+    void this.repository?.saveConversation(conv);
+    this.host.onStateChanged();
+  }
+
   deleteConversation(conversationId: string): void {
     const conv = this.conversations.find((c) => c.id === conversationId);
     if (conv?.agentSessionId && this.connection) {

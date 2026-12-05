@@ -118,6 +118,7 @@ export interface Conversation {
   modelId?: string;
   thoughtLevel?: string;
   modeId?: string;
+  pinned?: boolean;
   archived: boolean;
   resumeWarning?: string;
 }
