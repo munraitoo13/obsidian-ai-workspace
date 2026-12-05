@@ -4,19 +4,54 @@ import { AntigravityProvider } from "../src/providers/AntigravityProvider";
 import { DiagnosticsService } from "../src/services/DiagnosticsService";
 
 describe("Antigravity ACP Integration", () => {
-  it("initializes, runs concurrent sessions, resumes, and shuts down cleanly", async () => {
+  it("initializes, runs concurrent sessions, resumes across processes, and shuts down cleanly", async () => {
     const diagnostics = new DiagnosticsService();
     const processManager = new ProcessManager(diagnostics);
     const provider = new AntigravityProvider(processManager, diagnostics);
 
     const availability = await provider.detect();
     if (!availability.available || !availability.executablePath) {
-      // Skip cleanly on CI machines without agy installed
       return;
     }
 
-    const conn = await provider.start({
-      id: "test",
+    // Process 1: create session, change model, and send a prompt with a code word
+    const conn1 = await provider.start({
+      id: "test-1",
+      providerId: "antigravity",
+      displayName: "Antigravity",
+      executablePath: availability.executablePath,
+      args: ["acp"],
+      workingDirectory: "/tmp"
+    });
+
+    let savedSessionId = "";
+    try {
+      const init = await conn1.initialize();
+      expect(init.protocolVersion).toBe(1);
+      expect(init.agentInfo?.name).toContain("Antigravity");
+
+      const s1 = await conn1.createSession({ cwd: "/tmp" });
+      const s2 = await conn1.createSession({ cwd: "/tmp" });
+      expect(s1.sessionId).not.toBe(s2.sessionId);
+      savedSessionId = s1.sessionId;
+
+      const updatedMode = await conn1.setConfigOption(s1.sessionId, "mode", "auto");
+      expect(updatedMode.find((o) => o.id === "mode")?.currentValue).toBe("auto");
+
+      const updatedModel = await conn1.setConfigOption(s1.sessionId, "model", "gemini-4-hydrogen");
+      expect(updatedModel.find((o) => o.id === "model")?.currentValue).toBe("gemini-4-hydrogen");
+
+      const promptRes = await conn1.sendPrompt(s1.sessionId, [
+        { type: "text", text: "Remember the code word: NEBULA-42. Reply with only OK." }
+      ]);
+      expect(promptRes.stopReason).toBe("end_turn");
+    } finally {
+      await conn1.close();
+    }
+
+    // Process 2: resume the session across a fresh agy acp process and verify context + model
+    const conn2 = await provider.start({
+      id: "test-2",
       providerId: "antigravity",
       displayName: "Antigravity",
       executablePath: availability.executablePath,
@@ -25,39 +60,30 @@ describe("Antigravity ACP Integration", () => {
     });
 
     try {
-      const init = await conn.initialize();
-      expect(init.protocolVersion).toBe(1);
-      expect(init.agentInfo?.name).toContain("Antigravity");
+      await conn2.initialize();
+      const resumed = await conn2.resumeSession(savedSessionId, "/tmp");
+      expect(resumed.sessionId).toBe(savedSessionId);
 
-      const s1 = await conn.createSession({ cwd: "/tmp" });
-      const s2 = await conn.createSession({ cwd: "/tmp" });
-      expect(s1.sessionId).not.toBe(s2.sessionId);
-
-      const updated = await conn.setConfigOption(s1.sessionId, "mode", "auto");
-      const modeOpt = updated.find((o) => o.id === "mode");
-      expect(modeOpt?.currentValue).toBe("auto");
+      const restoredModel = await conn2.setConfigOption(savedSessionId, "model", "gemini-4-hydrogen");
+      expect(restoredModel.find((o) => o.id === "model")?.currentValue).toBe("gemini-4-hydrogen");
 
       const chunks: string[] = [];
-      const unsub = conn.onEvent((ev) => {
-        if (ev.type === "message_chunk" && ev.sessionId === s1.sessionId) {
+      const unsub = conn2.onEvent((ev) => {
+        if (ev.type === "message_chunk" && ev.sessionId === savedSessionId) {
           chunks.push(ev.text);
         }
       });
-
-      const promptRes = await conn.sendPrompt(s1.sessionId, [
-        { type: "text", text: "Reply with only the word OK." }
+      const followUp = await conn2.sendPrompt(savedSessionId, [
+        { type: "text", text: "What was the code word I told you earlier?" }
       ]);
       unsub();
 
-      expect(promptRes.stopReason).toBe("end_turn");
-      expect(chunks.join("").trim()).toContain("OK");
-
-      const loaded = await conn.loadSession(s1.sessionId, "/tmp");
-      expect(loaded.sessionId).toBe(s1.sessionId);
+      expect(followUp.stopReason).toBe("end_turn");
+      expect(chunks.join("")).toContain("NEBULA-42");
     } finally {
-      await conn.close();
+      await conn2.close();
       await processManager.stopAll();
       expect(processManager.getActiveCount()).toBe(0);
     }
-  }, 30000);
+  }, 45000);
 });

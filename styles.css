@@ -595,3 +595,77 @@
 .is-hidden {
   display: none !important;
 }
+
+/* Composer inline pickers & quiet muted background tool activity */
+.oaiw-composer-tools-left {
+  flex-wrap: wrap;
+}
+
+.oaiw-composer-pickers {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  flex-wrap: wrap;
+}
+
+.oaiw-composer-select {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-s);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  height: 24px;
+  padding: 0 4px;
+  cursor: pointer;
+}
+
+.oaiw-composer-select:hover,
+.oaiw-composer-select:focus {
+  background: var(--background-secondary);
+  border-color: var(--background-modifier-border);
+  color: var(--text-normal);
+}
+
+.oaiw-tool-activity {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  margin: 2px 0;
+}
+
+.oaiw-tool-activity-summary {
+  cursor: pointer;
+  list-style: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  user-select: none;
+}
+
+.oaiw-tool-activity-summary::-webkit-details-marker {
+  display: none;
+}
+
+.oaiw-tool-activity-summary::before {
+  content: "▸";
+  font-size: 10px;
+  opacity: 0.7;
+  transition: transform 0.12s ease;
+}
+
+.oaiw-tool-activity[open] > .oaiw-tool-activity-summary::before {
+  transform: rotate(90deg);
+}
+
+.oaiw-tool-activity-summary:hover {
+  color: var(--text-normal);
+}
+
+.oaiw-tool-activity-text.is-failed {
+  color: var(--text-error);
+}
+
+.oaiw-tool-activity-loc {
+  opacity: 0.75;
+}

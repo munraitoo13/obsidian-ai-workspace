@@ -6,3 +6,4 @@ data/
 *.sqlite.tmp
 *.log
 .DS_Store
+data.json

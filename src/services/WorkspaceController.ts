@@ -3,7 +3,7 @@ import { MappedAgentEvent } from "../acp/EventMapper";
 import { ProcessManager } from "../acp/ProcessManager";
 import { ConversationRepository } from "../persistence/ConversationRepository";
 import { ProviderRegistry } from "../providers/ProviderRegistry";
-import { AcpContentBlock } from "../types/acp";
+import { AcpConfigOption, AcpContentBlock } from "../types/acp";
 import {
   AttachmentRecord,
   AutonomyMode,
@@ -31,6 +31,7 @@ export function autonomyToAcpMode(mode: AutonomyMode): string {
 
 export interface WorkspaceControllerHost {
   getSettings: () => PluginSettings;
+  saveSettings?: (settings: PluginSettings) => Promise<void>;
   getVaultRootPath: () => string;
   buildPromptBlocks: (text: string, attachments: AttachmentRecord[]) => Promise<AcpContentBlock[]>;
   resolveSystemPromptAppend: (cwd: string) => Promise<string | undefined>;
@@ -50,10 +51,16 @@ export class WorkspaceController {
   private configOptionsByConv = new Map<string, SessionConfigOption[]>();
   private slashCommandsByConv = new Map<string, SlashCommandItem[]>();
   private sessionToConvId = new Map<string, string>();
+  private resumingPromises = new Map<string, Promise<void>>();
   private activeConversationId: string | null = null;
   private connection: AgentConnection | null = null;
   private unsubEvents: (() => void) | null = null;
   private connectingPromise: Promise<AgentConnection> | null = null;
+
+  private globalConfigOptions: SessionConfigOption[] = [];
+  private globalSlashCommands: SlashCommandItem[] = [];
+  private draftConfigValues = new Map<string, string>();
+  private warmedUp = false;
 
   constructor(
     registry: ProviderRegistry,
@@ -67,6 +74,41 @@ export class WorkspaceController {
     this.diagnostics = diagnostics;
     this.host = host;
     this.repository = repository;
+
+    const settings = this.host.getSettings();
+    if (settings.cachedConfigOptions && settings.cachedConfigOptions.length > 0) {
+      this.globalConfigOptions = settings.cachedConfigOptions;
+    }
+    if (settings.cachedSlashCommands && settings.cachedSlashCommands.length > 0) {
+      this.globalSlashCommands = settings.cachedSlashCommands;
+    }
+    if (settings.defaultModelId) {
+      this.draftConfigValues.set("model", settings.defaultModelId);
+    }
+    if (settings.defaultThoughtLevel) {
+      this.draftConfigValues.set("thought_level", settings.defaultThoughtLevel);
+    }
+    this.draftConfigValues.set("mode", autonomyToAcpMode(settings.autonomyPreference));
+  }
+
+  async warmUp(): Promise<void> {
+    if (this.warmedUp) return;
+    this.warmedUp = true;
+    try {
+      const settings = this.host.getSettings();
+      const cwd = settings.defaultWorkingDirectory || this.host.getVaultRootPath();
+      const conn = await this.ensureConnection(cwd);
+      if (this.globalConfigOptions.length === 0 || this.globalSlashCommands.length === 0) {
+        const probe = await conn.createSession({ cwd });
+        if (probe.configOptions) {
+          this.updateGlobalConfigCache(probe.configOptions);
+        }
+        await conn.closeSession(probe.sessionId);
+        this.host.onStateChanged();
+      }
+    } catch (err) {
+      this.diagnostics.log("warn", "WarmUp", `Background warm-up failed: ${String(err)}`);
+    }
   }
 
   getConversations(): Conversation[] {
@@ -91,13 +133,36 @@ export class WorkspaceController {
     return this.messagesByConv.get(conversationId) ?? [];
   }
 
-  getConfigOptions(conversationId: string): SessionConfigOption[] {
-    return this.configOptionsByConv.get(conversationId) ?? [];
+  getConfigOptions(conversationId: string | null): SessionConfigOption[] {
+    if (conversationId) {
+      const convOpts = this.configOptionsByConv.get(conversationId);
+      if (convOpts && convOpts.length > 0) return convOpts;
+
+      const conv = this.conversations.find((c) => c.id === conversationId);
+      if (conv && this.globalConfigOptions.length > 0) {
+        return this.globalConfigOptions.map((opt) => ({
+          ...opt,
+          currentValue:
+            (opt.id === "model" && conv.modelId) ||
+            (opt.id === "thought_level" && conv.thoughtLevel) ||
+            (opt.id === "mode" && conv.modeId) ||
+            opt.currentValue
+        }));
+      }
+    }
+
+    return this.globalConfigOptions.map((opt) => ({
+      ...opt,
+      currentValue: this.draftConfigValues.get(opt.id) ?? opt.currentValue
+    }));
   }
 
   getSlashCommands(conversationId?: string | null): SlashCommandItem[] {
-    if (!conversationId) return [];
-    return this.slashCommandsByConv.get(conversationId) ?? [];
+    if (conversationId) {
+      const convCmds = this.slashCommandsByConv.get(conversationId);
+      if (convCmds && convCmds.length > 0) return convCmds;
+    }
+    return this.globalSlashCommands;
   }
 
   startNewConversation(): void {
@@ -202,6 +267,9 @@ export class WorkspaceController {
         updatedAt: now,
         status: "connecting",
         workingDirectory: workingDir,
+        modelId: this.draftConfigValues.get("model"),
+        thoughtLevel: this.draftConfigValues.get("thought_level"),
+        modeId: this.draftConfigValues.get("mode"),
         archived: false
       };
       this.conversations.unshift(conv);
@@ -236,13 +304,17 @@ export class WorkspaceController {
 
     conv.status = "connecting";
     conv.updatedAt = Date.now();
-    void this.repository?.saveConversation(conv);
-    void this.repository?.saveMessage(userMsg);
-    void this.repository?.saveMessage(assistantMsg);
+    await this.repository?.saveConversation(conv);
+    await this.repository?.saveMessage(userMsg);
+    await this.repository?.saveMessage(assistantMsg);
     this.host.onStateChanged();
 
     try {
       const conn = await this.ensureConnection(workingDir);
+      if (conv.agentSessionId && !this.sessionToConvId.has(conv.agentSessionId)) {
+        await this.tryResumeSession(conv);
+      }
+
       if (!conv.agentSessionId) {
         const systemPromptAppend = await this.host.resolveSystemPromptAppend(conv.workingDirectory);
         const sessionRes = await conn.createSession({
@@ -253,36 +325,26 @@ export class WorkspaceController {
         this.sessionToConvId.set(sessionRes.sessionId, conv.id);
 
         if (sessionRes.configOptions) {
-          this.configOptionsByConv.set(
-            conv.id,
-            sessionRes.configOptions.map((c) => ({
-              id: c.id,
-              name: c.name,
-              category: c.category,
-              currentValue: c.currentValue,
-              options: c.options
-            }))
-          );
+          this.applyConfigOptionsToConv(conv, sessionRes.configOptions);
         }
 
-        const targetMode = autonomyToAcpMode(settings.autonomyPreference);
-        try {
-          const updated = await conn.setConfigOption(sessionRes.sessionId, "mode", targetMode);
-          if (updated.length > 0) {
-            this.configOptionsByConv.set(
-              conv.id,
-              updated.map((c) => ({
-                id: c.id,
-                name: c.name,
-                category: c.category,
-                currentValue: c.currentValue,
-                options: c.options
-              }))
-            );
+        const desiredValues: Array<[string, string | undefined]> = [
+          ["model", conv.modelId ?? this.draftConfigValues.get("model")],
+          ["thought_level", conv.thoughtLevel ?? this.draftConfigValues.get("thought_level")],
+          ["mode", conv.modeId ?? this.draftConfigValues.get("mode") ?? autonomyToAcpMode(settings.autonomyPreference)]
+        ];
+        for (const [cfgId, val] of desiredValues) {
+          if (!val) continue;
+          try {
+            const updated = await conn.setConfigOption(sessionRes.sessionId, cfgId, val);
+            if (updated.length > 0) {
+              this.applyConfigOptionsToConv(conv, updated);
+            }
+          } catch (err) {
+            this.diagnostics.log("warn", "WorkspaceController", `Could not set ${cfgId}=${val}: ${String(err)}`);
           }
-        } catch (err) {
-          this.diagnostics.log("warn", "WorkspaceController", `Could not set mode ${targetMode}: ${String(err)}`);
         }
+        await this.repository?.saveConversation(conv);
       }
 
       conv.status = "thinking";
@@ -298,8 +360,8 @@ export class WorkspaceController {
         this.notifyUser("Antigravity finished", conv.title);
       }
       conv.updatedAt = Date.now();
-      void this.repository?.saveConversation(conv);
-      void this.repository?.saveMessage(assistantMsg);
+      await this.repository?.saveConversation(conv);
+      await this.repository?.saveMessage(assistantMsg);
       this.host.onStateChanged();
     } catch (err) {
       const msg = String(err);
@@ -307,8 +369,8 @@ export class WorkspaceController {
       assistantMsg.errorText = msg;
       conv.status = "failed";
       conv.updatedAt = Date.now();
-      void this.repository?.saveConversation(conv);
-      void this.repository?.saveMessage(assistantMsg);
+      await this.repository?.saveConversation(conv);
+      await this.repository?.saveMessage(assistantMsg);
       this.host.onStateChanged();
     }
   }
@@ -322,22 +384,30 @@ export class WorkspaceController {
   }
 
   async setConfigOption(configId: string, value: string): Promise<void> {
+    this.draftConfigValues.set(configId, value);
+    const settings = this.host.getSettings();
+    if (configId === "model") settings.defaultModelId = value;
+    if (configId === "thought_level") settings.defaultThoughtLevel = value;
+    void this.host.saveSettings?.(settings);
+
     const conv = this.getActiveConversation();
-    if (!conv?.agentSessionId || !this.connection) return;
-    const updated = await this.connection.setConfigOption(conv.agentSessionId, configId, value);
-    if (updated.length > 0) {
-      this.configOptionsByConv.set(
-        conv.id,
-        updated.map((c) => ({
-          id: c.id,
-          name: c.name,
-          category: c.category,
-          currentValue: c.currentValue,
-          options: c.options
-        }))
-      );
+    if (!conv) {
       this.host.onStateChanged();
+      return;
     }
+
+    if (configId === "model") conv.modelId = value;
+    if (configId === "thought_level") conv.thoughtLevel = value;
+    if (configId === "mode") conv.modeId = value;
+
+    if (conv.agentSessionId && this.connection) {
+      const updated = await this.connection.setConfigOption(conv.agentSessionId, configId, value);
+      if (updated.length > 0) {
+        this.applyConfigOptionsToConv(conv, updated);
+      }
+    }
+    await this.repository?.saveConversation(conv);
+    this.host.onStateChanged();
   }
 
   respondToPermission(requestId: string, optionId: string): void {
@@ -355,6 +425,7 @@ export class WorkspaceController {
           if (conv && conv.status === "waiting_approval") {
             conv.status = "running_tools";
           }
+          void this.repository?.saveMessage(msg);
           this.host.onMessageUpdated(convId, msg);
           this.host.onStateChanged();
           return;
@@ -407,31 +478,107 @@ export class WorkspaceController {
 
   private async tryResumeSession(conv: Conversation): Promise<void> {
     if (!conv.agentSessionId) return;
-    try {
-      const conn = await this.ensureConnection(conv.workingDirectory || this.host.getVaultRootPath());
-      const res = await conn.loadSession(conv.agentSessionId, conv.workingDirectory || this.host.getVaultRootPath());
-      this.sessionToConvId.set(conv.agentSessionId, conv.id);
-      conv.resumeWarning = undefined;
-      if (res.configOptions) {
-        this.configOptionsByConv.set(
-          conv.id,
-          res.configOptions.map((c) => ({
-            id: c.id,
-            name: c.name,
-            category: c.category,
-            currentValue: c.currentValue,
-            options: c.options
-          }))
+    const inflight = this.resumingPromises.get(conv.id);
+    if (inflight) return inflight;
+
+    const promise = (async () => {
+      try {
+        const cwd = conv.workingDirectory || this.host.getVaultRootPath();
+        const conn = await this.ensureConnection(cwd);
+        const res = await conn.resumeSession(conv.agentSessionId!, cwd);
+        this.sessionToConvId.set(conv.agentSessionId!, conv.id);
+        conv.resumeWarning = undefined;
+
+        const savedModel = conv.modelId;
+        const savedThought = conv.thoughtLevel;
+        const savedMode = conv.modeId;
+
+        if (res.configOptions) {
+          this.applyConfigOptionsToConv(conv, res.configOptions);
+        }
+
+        const toRestore: Array<[string, string | undefined]> = [
+          ["model", savedModel],
+          ["thought_level", savedThought],
+          ["mode", savedMode]
+        ];
+        for (const [cfgId, val] of toRestore) {
+          if (!val) continue;
+          try {
+            const updated = await conn.setConfigOption(conv.agentSessionId!, cfgId, val);
+            if (updated.length > 0) {
+              this.applyConfigOptionsToConv(conv, updated);
+            }
+          } catch (err) {
+            this.diagnostics.log("warn", "SessionResume", `Could not restore ${cfgId}=${val}: ${String(err)}`);
+          }
+        }
+      } catch (err) {
+        this.diagnostics.log(
+          "warn",
+          "SessionResume",
+          `Could not resume session ${conv.agentSessionId}: ${String(err)}`
         );
+        conv.resumeWarning =
+          "Previous agent session could not be resumed. Sending a new prompt will start a fresh session.";
+        conv.agentSessionId = undefined;
+        await this.repository?.saveConversation(conv);
       }
-    } catch (err) {
-      this.diagnostics.log("warn", "SessionResume", `Could not resume session ${conv.agentSessionId}: ${String(err)}`);
-      conv.resumeWarning = "Previous agent session could not be resumed. Sending a new prompt will start a fresh session.";
-      conv.agentSessionId = undefined;
+    })();
+
+    this.resumingPromises.set(conv.id, promise);
+    try {
+      await promise;
+    } finally {
+      this.resumingPromises.delete(conv.id);
     }
   }
 
+  private applyConfigOptionsToConv(conv: Conversation, options: AcpConfigOption[]): void {
+    const mapped: SessionConfigOption[] = options.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      currentValue: c.currentValue,
+      options: c.options
+    }));
+    this.configOptionsByConv.set(conv.id, mapped);
+    this.updateGlobalConfigCache(options);
+
+    for (const opt of mapped) {
+      if (opt.id === "model") conv.modelId = opt.currentValue;
+      if (opt.id === "thought_level") conv.thoughtLevel = opt.currentValue;
+      if (opt.id === "mode") conv.modeId = opt.currentValue;
+    }
+  }
+
+  private updateGlobalConfigCache(options: AcpConfigOption[]): void {
+    const mapped: SessionConfigOption[] = options.map((c) => ({
+      id: c.id,
+      name: c.name,
+      category: c.category,
+      currentValue: c.currentValue,
+      options: c.options
+    }));
+    this.globalConfigOptions = mapped;
+    const settings = this.host.getSettings();
+    settings.cachedConfigOptions = mapped;
+    void this.host.saveSettings?.(settings);
+  }
+
   private handleAgentEvent(ev: MappedAgentEvent): void {
+    if (ev.type === "available_commands") {
+      this.globalSlashCommands = ev.commands;
+      const settings = this.host.getSettings();
+      settings.cachedSlashCommands = ev.commands;
+      void this.host.saveSettings?.(settings);
+      const mappedConvId = this.sessionToConvId.get(ev.sessionId);
+      if (mappedConvId) {
+        this.slashCommandsByConv.set(mappedConvId, ev.commands);
+      }
+      return;
+    }
+
     const convId = this.sessionToConvId.get(ev.sessionId);
     if (!convId) return;
 
@@ -489,12 +636,8 @@ export class WorkspaceController {
 
       case "session_title": {
         conv.title = ev.title;
+        void this.repository?.saveConversation(conv);
         this.host.onStateChanged();
-        break;
-      }
-
-      case "available_commands": {
-        this.slashCommandsByConv.set(convId, ev.commands);
         break;
       }
 
@@ -508,7 +651,12 @@ export class WorkspaceController {
 
   private notifyUser(title: string, body: string): void {
     new Notice(`${title}: ${body}`);
-    if (typeof document !== "undefined" && !document.hasFocus() && typeof Notification !== "undefined" && Notification.permission === "granted") {
+    if (
+      typeof document !== "undefined" &&
+      !document.hasFocus() &&
+      typeof Notification !== "undefined" &&
+      Notification.permission === "granted"
+    ) {
       new Notification(title, { body });
     }
   }

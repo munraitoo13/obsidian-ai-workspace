@@ -1,13 +1,15 @@
 import { setIcon } from "obsidian";
-import { AttachmentRecord, SlashCommandItem } from "../types/domain";
+import { AttachmentRecord, SessionConfigOption } from "../types/domain";
 
 export interface ComposerCallbacks {
   onSend: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
   onCancel: () => Promise<void>;
   onOpenVaultContext: (insertCallback: (mentionText: string, attachment?: AttachmentRecord) => void) => void;
+  onOpenSlashCommand: (insertCallback: (commandText: string) => void) => void;
   onAttachFiles: (files: FileList) => Promise<AttachmentRecord[]>;
   onPasteImage: (file: File) => Promise<AttachmentRecord | null>;
-  getSlashCommands: () => SlashCommandItem[];
+  getConfigOptions: () => SessionConfigOption[];
+  onConfigChange: (configId: string, value: string) => Promise<void>;
 }
 
 export class ComposerComponent {
@@ -15,7 +17,6 @@ export class ComposerComponent {
   private attachments: AttachmentRecord[] = [];
   private textareaEl: HTMLTextAreaElement | null = null;
   private chipsEl: HTMLElement | null = null;
-  private slashMenuEl: HTMLElement | null = null;
   private sendOnEnter = true;
 
   constructor(callbacks: ComposerCallbacks, sendOnEnter = true) {
@@ -24,6 +25,7 @@ export class ComposerComponent {
   }
 
   render(container: HTMLElement, isRunning: boolean): void {
+    const previousText = this.textareaEl?.value ?? "";
     container.empty();
     const box = container.createDiv({ cls: "oaiw-composer-box" });
 
@@ -37,9 +39,10 @@ export class ComposerComponent {
         placeholder: "Ask Antigravity anything... (@ for vault context, / for commands)"
       }
     });
+    if (previousText) {
+      textarea.value = previousText;
+    }
     this.textareaEl = textarea;
-
-    this.slashMenuEl = box.createDiv({ cls: "oaiw-slash-menu is-hidden" });
 
     const fileInput = box.createEl("input", {
       type: "file",
@@ -72,6 +75,33 @@ export class ComposerComponent {
     setIcon(contextBtn, "at-sign");
     contextBtn.addEventListener("click", () => this.triggerVaultContext());
 
+    const slashBtn = leftTools.createEl("button", {
+      cls: "clickable-icon oaiw-icon-btn",
+      attr: { "aria-label": "Insert slash command (/)", title: "Insert slash command (/)" }
+    });
+    setIcon(slashBtn, "slash");
+    slashBtn.addEventListener("click", () => this.triggerSlashCommand());
+
+    const configOptions = this.callbacks.getConfigOptions();
+    if (configOptions.length > 0) {
+      const pickersWrap = leftTools.createDiv({ cls: "oaiw-composer-pickers" });
+      for (const opt of configOptions) {
+        const select = pickersWrap.createEl("select", {
+          cls: "oaiw-composer-select",
+          attr: { "aria-label": opt.name, title: opt.name }
+        });
+        for (const choice of opt.options) {
+          const optionEl = select.createEl("option", { value: choice.value, text: choice.name });
+          if (choice.value === opt.currentValue) {
+            optionEl.selected = true;
+          }
+        }
+        select.addEventListener("change", () => {
+          void this.callbacks.onConfigChange(opt.id, select.value);
+        });
+      }
+    }
+
     const rightTools = toolbar.createDiv({ cls: "oaiw-composer-tools-right" });
     if (isRunning) {
       const stopBtn = rightTools.createEl("button", {
@@ -93,13 +123,28 @@ export class ComposerComponent {
     textarea.addEventListener("input", () => {
       textarea.style.height = "auto";
       textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`;
-      this.updateSlashMenu();
     });
 
     textarea.addEventListener("keydown", (event) => {
-      if (event.key === "@" && !event.ctrlKey && !event.metaKey) {
-        // Let @ insert or open context picker on Ctrl+@ / button; keep typing natural if user types @word
+      if (event.key === "@" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const pos = textarea.selectionStart ?? textarea.value.length;
+        const prevChar = pos > 0 ? textarea.value[pos - 1] : "";
+        if (pos === 0 || prevChar === " " || prevChar === "\n") {
+          event.preventDefault();
+          this.triggerVaultContext();
+          return;
+        }
       }
+
+      if (event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey) {
+        const pos = textarea.selectionStart ?? textarea.value.length;
+        if (pos === 0 && textarea.value.length === 0) {
+          event.preventDefault();
+          this.triggerSlashCommand();
+          return;
+        }
+      }
+
       if (this.sendOnEnter && event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         void this.submit();
@@ -139,41 +184,14 @@ export class ComposerComponent {
     });
   }
 
-  private updateSlashMenu(): void {
-    if (!this.textareaEl || !this.slashMenuEl) return;
-    const val = this.textareaEl.value;
-    if (!val.startsWith("/") || val.includes(" ")) {
-      this.slashMenuEl.addClass("is-hidden");
-      this.slashMenuEl.empty();
-      return;
-    }
-
-    const query = val.slice(1).toLowerCase();
-    const commands = this.callbacks
-      .getSlashCommands()
-      .filter((c) => c.name.toLowerCase().includes(query))
-      .slice(0, 8);
-
-    if (commands.length === 0) {
-      this.slashMenuEl.addClass("is-hidden");
-      this.slashMenuEl.empty();
-      return;
-    }
-
-    this.slashMenuEl.removeClass("is-hidden");
-    this.slashMenuEl.empty();
-    for (const cmd of commands) {
-      const row = this.slashMenuEl.createDiv({ cls: "oaiw-slash-item" });
-      row.createSpan({ cls: "oaiw-slash-name", text: `/${cmd.name}` });
-      row.createSpan({ cls: "oaiw-slash-desc", text: cmd.description });
-      row.addEventListener("click", () => {
-        if (this.textareaEl) {
-          this.textareaEl.value = `/${cmd.name} `;
-          this.textareaEl.focus();
-        }
-        this.slashMenuEl?.addClass("is-hidden");
-      });
-    }
+  private triggerSlashCommand(): void {
+    this.callbacks.onOpenSlashCommand((commandText) => {
+      if (this.textareaEl) {
+        const prefix = this.textareaEl.value && !this.textareaEl.value.endsWith(" ") ? " " : "";
+        this.textareaEl.value = `${prefix}${commandText} `;
+        this.textareaEl.focus();
+      }
+    });
   }
 
   private renderChips(): void {
@@ -208,7 +226,6 @@ export class ComposerComponent {
     this.textareaEl.style.height = "auto";
     this.attachments = [];
     this.renderChips();
-    this.slashMenuEl?.addClass("is-hidden");
     await this.callbacks.onSend(text, toSend);
   }
 }

@@ -85,6 +85,17 @@ export class AcpClient implements AgentConnection {
     return this.transport.request<AcpSessionResult>("session/new", params);
   }
 
+  async resumeSession(sessionId: string, cwd: string): Promise<AcpSessionResult> {
+    if (this.capabilities?.sessionCapabilities?.resume) {
+      return this.transport.request<AcpSessionResult>("session/resume", {
+        sessionId,
+        cwd,
+        mcpServers: []
+      });
+    }
+    return this.loadSession(sessionId, cwd);
+  }
+
   async loadSession(sessionId: string, cwd: string): Promise<AcpSessionResult> {
     if (!this.capabilities?.loadSession && !this.capabilities?.sessionCapabilities?.load) {
       throw new Error("Agent does not advertise session/load capability.");

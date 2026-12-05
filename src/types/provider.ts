@@ -39,6 +39,7 @@ export interface AgentConnection {
   initialize(): Promise<AcpInitializeResult>;
   getCapabilities(): AcpAgentCapabilities | null;
   createSession(options: SessionOptions): Promise<AcpSessionResult>;
+  resumeSession(sessionId: string, cwd: string): Promise<AcpSessionResult>;
   loadSession(sessionId: string, cwd: string): Promise<AcpSessionResult>;
   setConfigOption(sessionId: string, configId: string, value: string): Promise<AcpConfigOption[]>;
   sendPrompt(sessionId: string, prompt: AcpContentBlock[]): Promise<AcpPromptResult>;

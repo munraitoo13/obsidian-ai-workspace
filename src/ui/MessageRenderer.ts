@@ -45,6 +45,13 @@ export class MessageRenderer {
       }
     }
 
+    if (msg.toolCalls && msg.toolCalls.length > 0) {
+      const toolsWrap = msgEl.createDiv({ cls: "oaiw-tools-list" });
+      for (const tool of msg.toolCalls) {
+        this.renderToolCard(toolsWrap, tool);
+      }
+    }
+
     if (msg.text.trim().length > 0) {
       if (msg.role === "assistant") {
         const mdEl = msgEl.createDiv({ cls: "oaiw-msg-markdown markdown-rendered" });
@@ -52,13 +59,6 @@ export class MessageRenderer {
         this.enhanceCodeBlocks(mdEl);
       } else {
         msgEl.createDiv({ cls: "oaiw-msg-text", text: msg.text });
-      }
-    }
-
-    if (msg.toolCalls && msg.toolCalls.length > 0) {
-      const toolsWrap = msgEl.createDiv({ cls: "oaiw-tools-list" });
-      for (const tool of msg.toolCalls) {
-        this.renderToolCard(toolsWrap, tool);
       }
     }
 
@@ -87,12 +87,24 @@ export class MessageRenderer {
   }
 
   private renderToolCard(container: HTMLElement, tool: ToolCallItem): void {
-    const details = container.createEl("details", { cls: "oaiw-tool-card" });
-    const summary = details.createEl("summary", { cls: "oaiw-tool-summary" });
-    summary.createSpan({ cls: `oaiw-tool-status is-${tool.status}`, text: tool.status });
-    summary.createSpan({ cls: "oaiw-tool-title", text: tool.title });
+    const details = container.createEl("details", { cls: "oaiw-tool-activity" });
+    const summary = details.createEl("summary", { cls: "oaiw-tool-activity-summary" });
+    const cleanTitle = tool.title.replace(/\\"/g, '"').replace(/\s+/g, " ").trim();
+    const isRunning = tool.status === "pending" || tool.status === "in_progress";
+    const isFailed = tool.status === "failed";
+
+    const label = isRunning
+      ? `${cleanTitle}...`
+      : isFailed
+        ? `Failed: ${cleanTitle}`
+        : cleanTitle;
+
+    summary.createSpan({
+      cls: `oaiw-tool-activity-text ${isFailed ? "is-failed" : ""}`,
+      text: label
+    });
     if (tool.locations && tool.locations.length > 0) {
-      summary.createSpan({ cls: "oaiw-tool-loc", text: tool.locations.join(", ") });
+      summary.createSpan({ cls: "oaiw-tool-activity-loc", text: `(${tool.locations.join(", ")})` });
     }
 
     const body = details.createDiv({ cls: "oaiw-tool-body" });

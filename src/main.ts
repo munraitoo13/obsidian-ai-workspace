@@ -15,6 +15,7 @@ import { AgentSidebarView, VIEW_TYPE_AGENT_SIDEBAR } from "./ui/AgentSidebarView
 import { ChatWorkspaceView, VIEW_TYPE_CHAT_WORKSPACE } from "./ui/ChatWorkspaceView";
 import { ExcludedFoldersModal } from "./ui/ExcludedFoldersModal";
 import { WorkspaceSettingsTab } from "./ui/SettingsTab";
+import { SlashCommandModal } from "./ui/SlashCommandModal";
 import { VaultContextModal } from "./ui/VaultContextModal";
 
 export default class ObsidianAiWorkspacePlugin extends Plugin {
@@ -55,6 +56,10 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
       this.diagnostics,
       {
         getSettings: () => this.settings,
+        saveSettings: async (s) => {
+          this.settings = s;
+          await this.saveSettings();
+        },
         getVaultRootPath: () => this.getVaultRootPath(),
         buildPromptBlocks: (text, attachments) =>
           this.attachmentService.buildPromptBlocks(text, attachments),
@@ -122,12 +127,22 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           getActiveConversation: () => this.controller.getActiveConversation(),
           getMessages: (id) => this.controller.getMessages(id),
           getConfigOptions: (id) => this.controller.getConfigOptions(id),
-          getSlashCommands: (id) => this.controller.getSlashCommands(id),
           onSendMessage: (text, attachments) => this.controller.sendMessage(text, attachments),
           onCancelTurn: () => this.controller.cancelActiveTurn(),
           onConfigChange: (configId, value) => this.controller.setConfigOption(configId, value),
           onRespondPermission: (requestId, optionId) =>
             this.controller.respondToPermission(requestId, optionId),
+          onOpenSlashCommand: (insertCb) => {
+            const cmds = this.controller.getSlashCommands(this.controller.getActiveConversationId());
+            if (cmds.length === 0) {
+              new Notice("No slash commands loaded yet. Connecting to Antigravity...");
+              void this.controller.warmUp();
+              return;
+            }
+            new SlashCommandModal(this.app, cmds, (cmd) => {
+              insertCb(`/${cmd.name}`);
+            }).open();
+          },
           onOpenVaultContext: (insertCb) => {
             const matcher = new ExclusionMatcher(this.settings.excludedPaths);
             new VaultContextModal(this.app, matcher, (file) => {
@@ -205,6 +220,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
   async activateWorkspace(): Promise<void> {
     await this.ensureSidebarView();
     await this.ensureChatView();
+    void this.controller.warmUp();
 
     if (!this.settings.exclusionsPrompted) {
       new ExcludedFoldersModal(this.app, this.settings.excludedPaths, async (next) => {

@@ -10,6 +10,7 @@ export class WorkspaceDatabase {
   private readonly diagnostics: DiagnosticsService;
   private sql: SqlJsStatic | null = null;
   private db: SqlJsDatabase | null = null;
+  private flushQueue: Promise<void> = Promise.resolve();
 
   constructor(dbFilePath: string, wasmFilePath: string, diagnostics: DiagnosticsService) {
     this.dbFilePath = dbFilePath;
@@ -62,11 +63,14 @@ export class WorkspaceDatabase {
   }
 
   async flush(): Promise<void> {
-    if (!this.db) return;
-    const data = this.db.export();
-    const tmpPath = `${this.dbFilePath}.tmp`;
-    await fs.promises.writeFile(tmpPath, Buffer.from(data));
-    await fs.promises.rename(tmpPath, this.dbFilePath);
+    this.flushQueue = this.flushQueue.then(async () => {
+      if (!this.db) return;
+      const data = this.db.export();
+      const tmpPath = `${this.dbFilePath}.tmp`;
+      await fs.promises.writeFile(tmpPath, Buffer.from(data));
+      await fs.promises.rename(tmpPath, this.dbFilePath);
+    });
+    return this.flushQueue;
   }
 
   async exportBackup(destPath: string): Promise<void> {

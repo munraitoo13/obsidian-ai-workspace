@@ -25,6 +25,8 @@ export interface PluginSettings {
   sendOnEnter: boolean;
   retentionDays: number;
   developerDiagnosticsMode: boolean;
+  cachedConfigOptions?: SessionConfigOption[];
+  cachedSlashCommands?: SlashCommandItem[];
 }
 
 export const DEFAULT_TECHNICAL_EXCLUSIONS: string[] = [

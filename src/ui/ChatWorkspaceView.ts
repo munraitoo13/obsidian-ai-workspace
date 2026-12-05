@@ -3,8 +3,7 @@ import {
   AttachmentRecord,
   ChatMessage,
   Conversation,
-  SessionConfigOption,
-  SlashCommandItem
+  SessionConfigOption
 } from "../types/domain";
 import { ComposerComponent } from "./ComposerComponent";
 import { MessageRenderer } from "./MessageRenderer";
@@ -14,13 +13,13 @@ export const VIEW_TYPE_CHAT_WORKSPACE = "obsidian-ai-workspace-chat";
 export interface ChatWorkspaceCallbacks {
   getActiveConversation: () => Conversation | null;
   getMessages: (conversationId: string) => ChatMessage[];
-  getConfigOptions: (conversationId: string) => SessionConfigOption[];
-  getSlashCommands: (conversationId: string | null) => SlashCommandItem[];
+  getConfigOptions: (conversationId: string | null) => SessionConfigOption[];
   onSendMessage: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
   onCancelTurn: () => Promise<void>;
   onConfigChange: (configId: string, value: string) => Promise<void>;
   onRespondPermission: (requestId: string, optionId: string) => void;
   onOpenVaultContext: (insertCallback: (mentionText: string, attachment?: AttachmentRecord) => void) => void;
+  onOpenSlashCommand: (insertCallback: (commandText: string) => void) => void;
   onAttachFiles: (files: FileList) => Promise<AttachmentRecord[]>;
   onPasteImage: (file: File) => Promise<AttachmentRecord | null>;
 }
@@ -47,9 +46,11 @@ export class ChatWorkspaceView extends ItemView {
       onSend: (text, attachments) => this.callbacks.onSendMessage(text, attachments),
       onCancel: () => this.callbacks.onCancelTurn(),
       onOpenVaultContext: (cb) => this.callbacks.onOpenVaultContext(cb),
+      onOpenSlashCommand: (cb) => this.callbacks.onOpenSlashCommand(cb),
       onAttachFiles: (files) => this.callbacks.onAttachFiles(files),
       onPasteImage: (file) => this.callbacks.onPasteImage(file),
-      getSlashCommands: () => this.callbacks.getSlashCommands(this.callbacks.getActiveConversation()?.id ?? null)
+      getConfigOptions: () => this.callbacks.getConfigOptions(this.callbacks.getActiveConversation()?.id ?? null),
+      onConfigChange: (configId, value) => this.callbacks.onConfigChange(configId, value)
     });
   }
 
@@ -98,7 +99,7 @@ export class ChatWorkspaceView extends ItemView {
       center.createEl("h2", { cls: "oaiw-empty-title", text: "What would you like to work on?" });
       center.createEl("p", {
         cls: "oaiw-empty-subtitle",
-        text: "Connected via Agent Client Protocol (ACP). Use @ for vault context or / for commands."
+        text: "Connected via Agent Client Protocol (ACP). Type @ for vault context or / for commands."
       });
       this.composerEl = center.createDiv({ cls: "oaiw-composer-wrap" });
       this.composer.render(this.composerEl, false);
@@ -165,26 +166,6 @@ export class ChatWorkspaceView extends ItemView {
         cls: `oaiw-status-pill is-${conv.status}`,
         text: conv.status.replace("_", " ")
       });
-    }
-
-    const right = this.headerEl.createDiv({ cls: "oaiw-header-right" });
-    if (conv) {
-      const options = this.callbacks.getConfigOptions(conv.id);
-      for (const opt of options) {
-        const select = right.createEl("select", {
-          cls: "dropdown oaiw-header-select",
-          attr: { "aria-label": opt.name, title: opt.name }
-        });
-        for (const choice of opt.options) {
-          const optionEl = select.createEl("option", { value: choice.value, text: choice.name });
-          if (choice.value === opt.currentValue) {
-            optionEl.selected = true;
-          }
-        }
-        select.addEventListener("change", () => {
-          void this.callbacks.onConfigChange(opt.id, select.value);
-        });
-      }
     }
   }
 
