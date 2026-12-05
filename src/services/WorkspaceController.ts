@@ -431,6 +431,13 @@ export class WorkspaceController {
       }
 
       if (!conv.agentSessionId) {
+        const desiredModel = conv.modelId ?? this.draftConfigValues.get("model");
+        const desiredThought = conv.thoughtLevel ?? this.draftConfigValues.get("thought_level");
+        const desiredMode =
+          conv.modeId ??
+          this.draftConfigValues.get("mode") ??
+          autonomyToAcpMode(settings.autonomyPreference);
+
         const systemPromptAppend = await this.host.resolveSystemPromptAppend(conv.workingDirectory);
         const sessionRes = await conn.createSession({
           cwd: conv.workingDirectory,
@@ -444,9 +451,9 @@ export class WorkspaceController {
         }
 
         const desiredValues: Array<[string, string | undefined]> = [
-          ["model", conv.modelId ?? this.draftConfigValues.get("model")],
-          ["thought_level", conv.thoughtLevel ?? this.draftConfigValues.get("thought_level")],
-          ["mode", conv.modeId ?? this.draftConfigValues.get("mode") ?? autonomyToAcpMode(settings.autonomyPreference)]
+          ["model", desiredModel],
+          ["thought_level", desiredThought],
+          ["mode", desiredMode]
         ];
         for (const [cfgId, val] of desiredValues) {
           if (!val) continue;
@@ -575,6 +582,14 @@ export class WorkspaceController {
     if (configId === "model") conv.modelId = value;
     if (configId === "thought_level") conv.thoughtLevel = value;
     if (configId === "mode") conv.modeId = value;
+
+    const existingConvOpts = this.configOptionsByConv.get(conv.id);
+    if (existingConvOpts) {
+      this.configOptionsByConv.set(
+        conv.id,
+        existingConvOpts.map((opt) => (opt.id === configId ? { ...opt, currentValue: value } : opt))
+      );
+    }
 
     if (conv.agentSessionId && this.connection) {
       const updated = await this.connection.setConfigOption(conv.agentSessionId, configId, value);
