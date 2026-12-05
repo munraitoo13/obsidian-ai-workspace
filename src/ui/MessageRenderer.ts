@@ -1,4 +1,4 @@
-import { App, Component, MarkdownRenderer, Notice, setIcon } from "obsidian";
+import { App, Component, MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
 import { ChatMessage, PermissionPromptItem, ToolCallItem } from "../types/domain";
 
 export interface MessageRenderCallbacks {
@@ -20,6 +20,34 @@ export class MessageRenderer {
     const msgEl = container.createDiv({
       cls: `oaiw-msg oaiw-msg-${msg.role}`,
       attr: { "data-msg-id": msg.id }
+    });
+    msgEl.addEventListener("contextmenu", (event) => {
+      const selectedText = window.getSelection()?.toString() ?? "";
+      if (!selectedText && !msg.text.trim()) return;
+
+      const menu = new Menu();
+      if (selectedText) {
+        menu.addItem((item) =>
+          item
+            .setTitle("Copy")
+            .setIcon("copy")
+            .onClick(async () => {
+              await navigator.clipboard.writeText(selectedText);
+            })
+        );
+      }
+      if (msg.text.trim()) {
+        menu.addItem((item) =>
+          item
+            .setTitle("Copy message")
+            .setIcon("clipboard")
+            .onClick(async () => {
+              await navigator.clipboard.writeText(msg.text);
+              new Notice("Message copied to clipboard.");
+            })
+        );
+      }
+      menu.showAtMouseEvent(event);
     });
     await this.renderMessageContents(msgEl, msg);
     return msgEl;

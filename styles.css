@@ -668,3 +668,15 @@
 .oaiw-tool-activity-loc {
   opacity: 0.75;
 }
+
+.oaiw-messages-scroll .oaiw-msg-text,
+.oaiw-messages-scroll .oaiw-msg-markdown,
+.oaiw-messages-scroll .oaiw-msg-markdown *,
+.oaiw-messages-scroll .oaiw-tool-body,
+.oaiw-messages-scroll .oaiw-tool-body *,
+.oaiw-messages-scroll .oaiw-permission-detail,
+.oaiw-messages-scroll .oaiw-msg-error {
+  user-select: text;
+  -webkit-user-select: text;
+  cursor: text;
+}
