@@ -1,0 +1,284 @@
+import { FileSystemAdapter, Notice, Plugin, TFile, WorkspaceLeaf } from "obsidian";
+import path from "path";
+import { ProcessManager } from "./acp/ProcessManager";
+import { AttachmentService } from "./context/AttachmentService";
+import { ExclusionMatcher } from "./context/ExclusionMatcher";
+import { InstructionResolver } from "./context/InstructionResolver";
+import { ConversationRepository } from "./persistence/ConversationRepository";
+import { WorkspaceDatabase } from "./persistence/Database";
+import { AntigravityProvider } from "./providers/AntigravityProvider";
+import { ProviderRegistry } from "./providers/ProviderRegistry";
+import { DiagnosticsService } from "./services/DiagnosticsService";
+import { WorkspaceController } from "./services/WorkspaceController";
+import { DEFAULT_SETTINGS, PluginSettings } from "./types/domain";
+import { AgentSidebarView, VIEW_TYPE_AGENT_SIDEBAR } from "./ui/AgentSidebarView";
+import { ChatWorkspaceView, VIEW_TYPE_CHAT_WORKSPACE } from "./ui/ChatWorkspaceView";
+import { ExcludedFoldersModal } from "./ui/ExcludedFoldersModal";
+import { WorkspaceSettingsTab } from "./ui/SettingsTab";
+import { VaultContextModal } from "./ui/VaultContextModal";
+
+export default class ObsidianAiWorkspacePlugin extends Plugin {
+  settings: PluginSettings = { ...DEFAULT_SETTINGS };
+  private diagnostics!: DiagnosticsService;
+  private processManager!: ProcessManager;
+  private registry!: ProviderRegistry;
+  private database!: WorkspaceDatabase;
+  private repository!: ConversationRepository;
+  private attachmentService!: AttachmentService;
+  private instructionResolver!: InstructionResolver;
+  private controller!: WorkspaceController;
+
+  async onload(): Promise<void> {
+    await this.loadSettings();
+
+    this.diagnostics = new DiagnosticsService();
+    this.processManager = new ProcessManager(this.diagnostics);
+    this.registry = new ProviderRegistry();
+    this.registry.register(new AntigravityProvider(this.processManager, this.diagnostics));
+    this.instructionResolver = new InstructionResolver();
+
+    const pluginDir = this.getPluginDirPath();
+    const dbPath = path.join(pluginDir, "data", "workspace.sqlite");
+    const wasmPath = path.join(pluginDir, "sql-wasm.wasm");
+    const tmpAttachDir = path.join(pluginDir, "data", "tmp-attachments");
+
+    this.attachmentService = new AttachmentService(tmpAttachDir);
+    void this.attachmentService.cleanupOldTempFiles(this.settings.retentionDays);
+
+    this.database = new WorkspaceDatabase(dbPath, wasmPath, this.diagnostics);
+    await this.database.open();
+    this.repository = new ConversationRepository(this.database);
+
+    this.controller = new WorkspaceController(
+      this.registry,
+      this.processManager,
+      this.diagnostics,
+      {
+        getSettings: () => this.settings,
+        getVaultRootPath: () => this.getVaultRootPath(),
+        buildPromptBlocks: (text, attachments) =>
+          this.attachmentService.buildPromptBlocks(text, attachments),
+        resolveSystemPromptAppend: async (cwd) => {
+          const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+          const resolved = await this.instructionResolver.resolve({
+            vaultRoot: this.getVaultRootPath(),
+            workingDirectory: cwd,
+            instructionFilenames: this.settings.instructionFilenames,
+            profileInstructions: this.settings.profileInstructions,
+            exclusionMatcher: matcher
+          });
+          for (const src of resolved.sources) {
+            this.diagnostics.log(
+              "info",
+              "Instructions",
+              `Active (${src.level}): ${src.label} [autoLoaded=${src.autoLoadedByRuntime}]`
+            );
+          }
+          return resolved.systemPromptAppend;
+        },
+        onStateChanged: () => this.refreshViews(),
+        onMessageUpdated: (convId, message) => {
+          for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT_WORKSPACE)) {
+            if (leaf.view instanceof ChatWorkspaceView) {
+              void leaf.view.updateStreamingMessage(convId, message);
+            }
+          }
+        }
+      },
+      this.repository
+    );
+
+    const restored = this.repository.loadAll();
+    this.controller.setConversations(restored.conversations, restored.messagesByConv);
+
+    this.registerView(
+      VIEW_TYPE_AGENT_SIDEBAR,
+      (leaf: WorkspaceLeaf) =>
+        new AgentSidebarView(leaf, {
+          getConversations: () => this.controller.getConversations(),
+          getActiveConversationId: () => this.controller.getActiveConversationId(),
+          onNewConversation: () => this.controller.startNewConversation(),
+          onSelectConversation: (id) =>
+            void this.controller.selectConversation(id).then(() => this.ensureChatView()),
+          onRenameConversation: (id, title) => this.controller.renameConversation(id, title),
+          onArchiveConversation: (id) => this.controller.archiveConversation(id),
+          onDeleteConversation: (id) => this.controller.deleteConversation(id),
+          onExportConversation: (id) => {
+            const conv = this.controller.getConversations().find((c) => c.id === id);
+            if (!conv) return;
+            const md = this.repository.exportAsMarkdown(conv, this.controller.getMessages(id));
+            void navigator.clipboard.writeText(md).then(() => {
+              new Notice("Conversation exported as Markdown to clipboard.");
+            });
+          },
+          onOpenSettings: () => this.openPluginSettings()
+        })
+    );
+
+    this.registerView(
+      VIEW_TYPE_CHAT_WORKSPACE,
+      (leaf: WorkspaceLeaf) =>
+        new ChatWorkspaceView(leaf, {
+          getActiveConversation: () => this.controller.getActiveConversation(),
+          getMessages: (id) => this.controller.getMessages(id),
+          getConfigOptions: (id) => this.controller.getConfigOptions(id),
+          getSlashCommands: (id) => this.controller.getSlashCommands(id),
+          onSendMessage: (text, attachments) => this.controller.sendMessage(text, attachments),
+          onCancelTurn: () => this.controller.cancelActiveTurn(),
+          onConfigChange: (configId, value) => this.controller.setConfigOption(configId, value),
+          onRespondPermission: (requestId, optionId) =>
+            this.controller.respondToPermission(requestId, optionId),
+          onOpenVaultContext: (insertCb) => {
+            const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+            new VaultContextModal(this.app, matcher, (file) => {
+              const vaultRoot = this.getVaultRootPath();
+              const fullPath = path.join(vaultRoot, file.path);
+              if (!matcher.isSafePathInsideRoot(vaultRoot, fullPath)) {
+                new Notice(`Path is excluded or outside vault: ${file.path}`);
+                return;
+              }
+              if (file instanceof TFile) {
+                const att = this.attachmentService.createVaultNoteAttachment(
+                  file.path,
+                  fullPath,
+                  file.stat.size
+                );
+                insertCb(`@${file.path}`, att);
+              } else {
+                insertCb(`@${file.path}/`);
+              }
+            }).open();
+          },
+          onAttachFiles: (files) => this.attachmentService.handleSelectedFiles(files),
+          onPasteImage: (file) => this.attachmentService.handlePastedImage(file)
+        })
+    );
+
+    this.addRibbonIcon("bot", "Open AI Workspace", () => {
+      void this.activateWorkspace();
+    });
+
+    this.addCommand({
+      id: "open-ai-workspace",
+      name: "Open AI Workspace",
+      callback: () => {
+        void this.activateWorkspace();
+      }
+    });
+
+    this.addCommand({
+      id: "new-ai-conversation",
+      name: "New AI conversation",
+      callback: () => {
+        void this.activateWorkspace().then(() => this.controller.startNewConversation());
+      }
+    });
+
+    this.addSettingTab(
+      new WorkspaceSettingsTab(this.app, this, {
+        settings: this.settings,
+        saveSettings: () => this.saveSettings(),
+        detectAndTestConnection: () => this.controller.detectAndTestConnection(),
+        getDiagnosticsSummary: () => this.diagnostics.formatSummary(),
+        clearLogs: () => this.diagnostics.clear(),
+        getDatabasePath: () => this.database.getDbPath(),
+        exportDatabaseBackup: async () => {
+          const dest = `${this.database.getDbPath()}.backup-${Date.now()}.sqlite`;
+          await this.database.exportBackup(dest);
+          new Notice(`Backup saved to ${dest}`);
+          return dest;
+        },
+        clearAllData: async () => {
+          await this.database.clearAll();
+          this.controller.setConversations([], new Map());
+          new Notice("All workspace conversations cleared.");
+        }
+      })
+    );
+  }
+
+  async onunload(): Promise<void> {
+    await this.controller.closeAll();
+    this.database.close();
+  }
+
+  async activateWorkspace(): Promise<void> {
+    await this.ensureSidebarView();
+    await this.ensureChatView();
+
+    if (!this.settings.exclusionsPrompted) {
+      new ExcludedFoldersModal(this.app, this.settings.excludedPaths, async (next) => {
+        this.settings.excludedPaths = next;
+        this.settings.exclusionsPrompted = true;
+        await this.saveSettings();
+      }).open();
+    }
+  }
+
+  private getVaultRootPath(): string {
+    const adapter = this.app.vault.adapter;
+    if (adapter instanceof FileSystemAdapter) {
+      return adapter.getBasePath();
+    }
+    return process.cwd();
+  }
+
+  private getPluginDirPath(): string {
+    const vaultRoot = this.getVaultRootPath();
+    return path.join(vaultRoot, this.app.vault.configDir, "plugins", this.manifest.id);
+  }
+
+  private async ensureSidebarView(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_AGENT_SIDEBAR);
+    if (existing.length > 0) {
+      this.app.workspace.revealLeaf(existing[0]!);
+      return;
+    }
+    const leaf = this.app.workspace.getLeftLeaf(false);
+    if (leaf) {
+      await leaf.setViewState({ type: VIEW_TYPE_AGENT_SIDEBAR, active: true });
+      this.app.workspace.revealLeaf(leaf);
+    }
+  }
+
+  private async ensureChatView(): Promise<void> {
+    const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT_WORKSPACE);
+    if (existing.length > 0) {
+      this.app.workspace.revealLeaf(existing[0]!);
+      return;
+    }
+    const leaf = this.app.workspace.getLeaf("tab");
+    await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
+    this.app.workspace.revealLeaf(leaf);
+  }
+
+  private refreshViews(): void {
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_AGENT_SIDEBAR)) {
+      if (leaf.view instanceof AgentSidebarView) {
+        leaf.view.renderList();
+      }
+    }
+    for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT_WORKSPACE)) {
+      if (leaf.view instanceof ChatWorkspaceView) {
+        void leaf.view.render();
+      }
+    }
+  }
+
+  private openPluginSettings(): void {
+    const appAny = this.app as unknown as {
+      setting?: { open: () => void; openTabById: (id: string) => void };
+    };
+    appAny.setting?.open();
+    appAny.setting?.openTabById(this.manifest.id);
+  }
+
+  async loadSettings(): Promise<void> {
+    const loaded = (await this.loadData()) as Partial<PluginSettings> | null;
+    this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
+  }
+
+  async saveSettings(): Promise<void> {
+    await this.saveData(this.settings);
+  }
+}

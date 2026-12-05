@@ -1,0 +1,8 @@
+node_modules/
+main.js
+sql-wasm.wasm
+data/
+*.sqlite
+*.sqlite.tmp
+*.log
+.DS_Store

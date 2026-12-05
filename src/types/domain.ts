@@ -1,0 +1,141 @@
+export type AutonomyMode = "autonomous" | "assisted" | "approval" | "plan";
+
+export type ConversationStatus =
+  | "idle"
+  | "connecting"
+  | "ready"
+  | "thinking"
+  | "running_tools"
+  | "waiting_approval"
+  | "completed"
+  | "cancelled"
+  | "failed";
+
+export interface PluginSettings {
+  antigravityPath: string;
+  antigravityArgs: string[];
+  defaultWorkingDirectory: string;
+  autonomyPreference: AutonomyMode;
+  defaultModelId: string;
+  defaultThoughtLevel: string;
+  excludedPaths: string[];
+  exclusionsPrompted: boolean;
+  instructionFilenames: string[];
+  profileInstructions: string;
+  sendOnEnter: boolean;
+  retentionDays: number;
+  developerDiagnosticsMode: boolean;
+}
+
+export const DEFAULT_TECHNICAL_EXCLUSIONS: string[] = [
+  ".git",
+  "node_modules",
+  ".obsidian/plugins/obsidian-ai-workspace"
+];
+
+export const DEFAULT_SETTINGS: PluginSettings = {
+  antigravityPath: "",
+  antigravityArgs: ["acp"],
+  defaultWorkingDirectory: "",
+  autonomyPreference: "autonomous",
+  defaultModelId: "",
+  defaultThoughtLevel: "",
+  excludedPaths: [...DEFAULT_TECHNICAL_EXCLUSIONS],
+  exclusionsPrompted: false,
+  instructionFilenames: ["AGENTS.md"],
+  profileInstructions: "",
+  sendOnEnter: true,
+  retentionDays: 7,
+  developerDiagnosticsMode: false
+};
+
+export interface AttachmentRecord {
+  id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  vaultPath?: string;
+  localPath?: string;
+  kind: "image" | "text" | "vault_note" | "unsupported";
+  previewDataUrl?: string;
+}
+
+export interface ToolCallItem {
+  id: string;
+  title: string;
+  kind?: string;
+  status: "pending" | "in_progress" | "completed" | "failed";
+  locations?: string[];
+  rawInput?: string;
+  outputText?: string;
+  diffText?: string;
+}
+
+export interface PermissionOptionItem {
+  optionId: string;
+  name: string;
+  kind?: string;
+}
+
+export interface PermissionPromptItem {
+  requestId: string;
+  sessionId: string;
+  toolCallId: string;
+  title: string;
+  detail: string;
+  providerName: string;
+  options: PermissionOptionItem[];
+  status: "pending" | "resolved" | "cancelled";
+  selectedOptionId?: string;
+}
+
+export interface ChatMessage {
+  id: string;
+  conversationId: string;
+  role: "user" | "assistant" | "system";
+  text: string;
+  createdAt: number;
+  sequence: number;
+  attachments?: AttachmentRecord[];
+  toolCalls?: ToolCallItem[];
+  permissions?: PermissionPromptItem[];
+  errorText?: string;
+}
+
+export interface Conversation {
+  id: string;
+  title: string;
+  providerId: string;
+  profileId: string;
+  createdAt: number;
+  updatedAt: number;
+  status: ConversationStatus;
+  workingDirectory: string;
+  agentSessionId?: string;
+  modelId?: string;
+  thoughtLevel?: string;
+  modeId?: string;
+  archived: boolean;
+  resumeWarning?: string;
+}
+
+export interface SessionConfigOption {
+  id: string;
+  name: string;
+  category: string;
+  currentValue: string;
+  options: Array<{ value: string; name: string; description?: string }>;
+}
+
+export interface SlashCommandItem {
+  name: string;
+  description: string;
+  inputHint?: string;
+}
+
+export interface DiagnosticsEntry {
+  timestamp: number;
+  level: "info" | "warn" | "error";
+  source: string;
+  message: string;
+}

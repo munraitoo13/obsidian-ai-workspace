@@ -1,0 +1,10 @@
+{
+  "id": "obsidian-ai-workspace",
+  "name": "Obsidian AI Workspace",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "AI agent workspace inside Obsidian connected through the Agent Client Protocol (ACP).",
+  "author": "munraitoo13",
+  "authorUrl": "https://github.com/munraitoo13",
+  "isDesktopOnly": true
+}

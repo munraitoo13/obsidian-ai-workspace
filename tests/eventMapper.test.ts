@@ -1,0 +1,80 @@
+import { describe, expect, it } from "vitest";
+import { mapPermissionRequest, mapSessionUpdate } from "../src/acp/EventMapper";
+import { sanitizeLogMessage } from "../src/services/DiagnosticsService";
+
+describe("EventMapper", () => {
+  it("maps agent_message_chunk with sessionId", () => {
+    const mapped = mapSessionUpdate({
+      sessionId: "sess-1",
+      update: {
+        sessionUpdate: "agent_message_chunk",
+        content: { type: "text", text: "Hello world" }
+      }
+    });
+    expect(mapped).toEqual({
+      type: "message_chunk",
+      sessionId: "sess-1",
+      text: "Hello world"
+    });
+  });
+
+  it("maps tool_call_update with diff output", () => {
+    const mapped = mapSessionUpdate({
+      sessionId: "sess-2",
+      update: {
+        sessionUpdate: "tool_call_update",
+        toolCallId: "tc-99",
+        title: "Edit note",
+        status: "completed",
+        locations: [{ path: "Inbox/test.md" }],
+        content: [
+          {
+            type: "diff",
+            path: "Inbox/test.md",
+            oldText: "old line",
+            newText: "new line"
+          }
+        ]
+      }
+    });
+    expect(mapped?.type).toBe("tool_call");
+    if (mapped?.type === "tool_call") {
+      expect(mapped.sessionId).toBe("sess-2");
+      expect(mapped.toolCall.status).toBe("completed");
+      expect(mapped.toolCall.locations).toEqual(["Inbox/test.md"]);
+      expect(mapped.toolCall.diffText).toContain("+ new line");
+    }
+  });
+
+  it("maps permission request preserving exact provider options", () => {
+    const mapped = mapPermissionRequest(42, {
+      sessionId: "sess-3",
+      toolCall: {
+        toolCallId: "tc-1",
+        title: "Run shell command",
+        rawInput: { command: "ls -la" }
+      },
+      options: [
+        { optionId: "allow_once", name: "Allow once", kind: "allow_once" },
+        { optionId: "reject_once", name: "Deny", kind: "reject_once" }
+      ]
+    });
+
+    expect(mapped.type).toBe("permission_request");
+    if (mapped.type === "permission_request") {
+      expect(mapped.requestId).toBe(42);
+      expect(mapped.options).toHaveLength(2);
+      expect(mapped.options[0]?.optionId).toBe("allow_once");
+    }
+  });
+});
+
+describe("DiagnosticsService sanitization", () => {
+  it("redacts Bearer tokens and API keys", () => {
+    const raw = 'Authorization: Bearer ya29.secretToken123 apiKey="AIzaSyDummyKeyValue1234567890"';
+    const clean = sanitizeLogMessage(raw);
+    expect(clean).not.toContain("ya29.secretToken123");
+    expect(clean).not.toContain("AIzaSyDummyKeyValue1234567890");
+    expect(clean).toContain("[REDACTED]");
+  });
+});

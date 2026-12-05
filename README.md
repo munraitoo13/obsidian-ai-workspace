@@ -1,0 +1,53 @@
+# Obsidian AI Workspace
+
+Obsidian AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to local AI agents through the Agent Client Protocol (ACP).
+
+## Scope and Platform Support
+
+- **Supported platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
+- **Supported MVP provider:** Google Antigravity CLI (`agy acp`).
+- **Unsupported platforms:** Mobile applications and cloud sync are out of scope.
+- **Future providers:** OpenCode (`opencode acp`), Codex (`codex-acp`), and compliant ACP adapters remain modular future targets.
+
+## Prerequisites
+
+1. Install Obsidian Desktop `1.5.0` or newer on Linux.
+2. Install Google Antigravity CLI (`agy`).
+3. Sign in once with `agy` or `agy acp --login`.
+
+This plugin reuses your existing `agy` authentication. It does not call model APIs directly and does not ask for API keys.
+
+## Installation
+
+1. Clone this repository or copy `main.js`, `manifest.json`, `styles.css`, and `sql-wasm.wasm` into `<Vault>/.obsidian/plugins/obsidian-ai-workspace/`.
+2. Build from source with `pnpm install && pnpm run build`.
+3. Enable **Obsidian AI Workspace** in Obsidian Community Plugins.
+4. Click the bot ribbon icon or run the **Open AI Workspace** command.
+
+## Features
+
+- **Left sidebar navigation:** Create, search, rename, archive, export, or delete conversations.
+- **Reusable chat workspace:** Keep one main workspace view for active conversations.
+- **ACP streaming and tools:** View streamed responses, syntax-highlighted code blocks, and expandable tool cards.
+- **Explicit permissions:** Review and approve or reject provider permission requests directly in chat.
+- **Vault context and exclusions:** Reference notes with `@` and select excluded folders in Settings.
+- **Attachments:** Attach images or text files, or paste clipboard images.
+- **Local persistence:** Store conversations and messages in `<Vault>/.obsidian/plugins/obsidian-ai-workspace/data/workspace.sqlite`.
+
+## Security and Exclusion Caveats
+
+- Exclusion patterns filter automatic context discovery and `@` suggestions only.
+- Exclusion patterns do not restrict terminal commands or OS filesystem access.
+- Real access boundaries depend on OS permissions and the agent runtime.
+- Setting autonomy to **Autonomous** maps to Antigravity `auto` mode, but mandatory provider permission prompts still appear.
+
+## Troubleshooting
+
+- **Executable not found:** Set the absolute path from `which agy` in plugin Settings.
+- **Authentication error:** Run `agy acp --login` in a terminal, then test the connection in Settings.
+- **Session resume notice:** If Antigravity cannot resume an old session ID, the plugin preserves your local transcript and starts a new session on your next prompt.
+- **Orphan processes:** The plugin terminates child `agy acp` processes gracefully on unload.
+
+## License
+
+MIT. See [LICENSE](./LICENSE).
