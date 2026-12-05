@@ -605,46 +605,49 @@
   flex-wrap: wrap;
 }
 
-.oaiw-picker-btn,
-.oaiw-icon-btn {
+.oaiw-composer-box button.oaiw-picker-btn,
+.oaiw-composer-box button.oaiw-icon-btn {
   background: transparent;
+  background-color: transparent;
   border: none;
   box-shadow: none;
   outline: none;
-  border-radius: var(--radius-s);
+  border-radius: 9999px;
   color: var(--text-muted);
   cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
 }
 
-.oaiw-picker-btn {
+.oaiw-composer-box button.oaiw-picker-btn {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 4px;
   font-size: var(--font-ui-smaller);
-  height: 24px;
-  padding: 0 6px;
+  height: 26px;
+  padding: 0 10px;
 }
 
-.oaiw-picker-btn:hover,
-.oaiw-picker-btn:active,
-.oaiw-picker-btn.is-open,
-.oaiw-icon-btn:hover,
-.oaiw-icon-btn:active {
+.oaiw-composer-box button.oaiw-picker-btn:hover,
+.oaiw-composer-box button.oaiw-picker-btn:active,
+.oaiw-composer-box button.oaiw-picker-btn.is-open,
+.oaiw-composer-box button.oaiw-icon-btn:hover,
+.oaiw-composer-box button.oaiw-icon-btn:active {
   background: var(--background-modifier-hover);
+  background-color: var(--background-modifier-hover);
   border: none;
   box-shadow: none;
   color: var(--text-normal);
 }
 
-.oaiw-picker-btn:focus,
-.oaiw-icon-btn:focus {
+.oaiw-composer-box button.oaiw-picker-btn:focus,
+.oaiw-composer-box button.oaiw-icon-btn:focus {
   border: none;
   box-shadow: none;
   outline: none;
 }
 
-.oaiw-picker-btn:focus-visible,
-.oaiw-icon-btn:focus-visible {
+.oaiw-composer-box button.oaiw-picker-btn:focus-visible,
+.oaiw-composer-box button.oaiw-icon-btn:focus-visible {
   outline: 1.5px solid var(--interactive-accent);
   outline-offset: 1px;
 }
