@@ -1,4 +1,4 @@
-import { App, Modal, Setting } from "obsidian";
+import { App, Modal } from "obsidian";
 
 export class ConfirmModal extends Modal {
   private readonly titleText: string;
@@ -23,27 +23,30 @@ export class ConfirmModal extends Modal {
   }
 
   onOpen(): void {
+    this.modalEl.addClass("oaiw-confirm-modal");
     const { contentEl } = this;
     contentEl.empty();
 
-    contentEl.createEl("h3", { text: this.titleText });
-    contentEl.createEl("p", { cls: "oaiw-muted", text: this.messageText });
+    contentEl.createEl("h3", { cls: "oaiw-confirm-title", text: this.titleText });
+    contentEl.createEl("p", { cls: "oaiw-confirm-message", text: this.messageText });
 
-    new Setting(contentEl)
-      .addButton((btn) =>
-        btn.setButtonText("Cancel").onClick(() => {
-          this.close();
-        })
-      )
-      .addButton((btn) =>
-        btn
-          .setButtonText(this.confirmLabel)
-          .setWarning()
-          .onClick(() => {
-            this.close();
-            this.onConfirm();
-          })
-      );
+    const actions = contentEl.createDiv({ cls: "oaiw-confirm-actions" });
+    const cancelBtn = actions.createEl("button", {
+      type: "button",
+      cls: "oaiw-confirm-btn",
+      text: "Cancel"
+    });
+    cancelBtn.addEventListener("click", () => this.close());
+
+    const confirmBtn = actions.createEl("button", {
+      type: "button",
+      cls: "oaiw-confirm-btn is-danger",
+      text: this.confirmLabel
+    });
+    confirmBtn.addEventListener("click", () => {
+      this.close();
+      this.onConfirm();
+    });
   }
 
   onClose(): void {

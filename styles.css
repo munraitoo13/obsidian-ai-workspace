@@ -812,3 +812,59 @@
 .menu-item.oaiw-menu-danger .menu-item-title {
   color: var(--text-error);
 }
+
+/* Compact Gemini-style confirmation modal */
+.modal.oaiw-confirm-modal {
+  max-width: 400px;
+  width: 92vw;
+  border-radius: 20px;
+  padding: 20px 22px 18px 22px;
+}
+
+.modal.oaiw-confirm-modal .modal-close-button {
+  display: none;
+}
+
+.modal.oaiw-confirm-modal .modal-content {
+  padding: 0;
+  margin: 0;
+}
+
+.oaiw-confirm-title {
+  margin: 0 0 10px 0;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.oaiw-confirm-message {
+  margin: 0 0 18px 0;
+  color: var(--text-muted);
+  font-size: var(--font-ui-small);
+  line-height: 1.45;
+}
+
+.oaiw-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.modal.oaiw-confirm-modal button.oaiw-confirm-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: none;
+  box-shadow: none;
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+}
+
+.modal.oaiw-confirm-modal button.oaiw-confirm-btn:hover {
+  background: var(--background-modifier-active-hover);
+}
+
+.modal.oaiw-confirm-modal button.oaiw-confirm-btn.is-danger {
+  color: var(--text-error);
+}

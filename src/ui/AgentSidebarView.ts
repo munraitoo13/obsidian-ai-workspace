@@ -239,8 +239,8 @@ export class AgentSidebarView extends ItemView {
         .setIcon("trash")
         .onClick(() => {
           new ConfirmModal(this.app, {
-            title: "Delete conversation",
-            message: `Delete "${conv.title || "Untitled conversation"}"? This removes the conversation and its messages from the local database.`,
+            title: "Delete chat?",
+            message: `This deletes "${conv.title || "Untitled conversation"}" and its messages from the local database.`,
             confirmLabel: "Delete",
             onConfirm: () => this.callbacks.onDeleteConversation(conv.id)
           }).open();
