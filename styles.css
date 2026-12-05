@@ -1187,3 +1187,72 @@
   gap: 6px;
 }
 
+
+/* Clean Antigravity-style file rows & native diff menu */
+.oaiw-file-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+  font-size: var(--font-ui-small);
+  transition: background-color 120ms ease;
+}
+
+.oaiw-file-row:hover {
+  background: var(--background-modifier-hover);
+}
+
+.oaiw-file-row.is-deleted {
+  cursor: default;
+  opacity: 0.65;
+  text-decoration: line-through;
+}
+
+.oaiw-file-row-icon {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  flex-shrink: 0;
+}
+
+.oaiw-file-row-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.oaiw-file-row-name {
+  color: var(--text-normal);
+  font-weight: 500;
+  flex-shrink: 0;
+}
+
+.oaiw-file-row-dir {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.menu-item.oaiw-diff-menu-item {
+  gap: 12px;
+  min-width: 220px;
+}
+
+.oaiw-diff-menu-dir {
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  margin-left: 6px;
+}
+
+.menu-item.oaiw-diff-menu-total {
+  justify-content: flex-end;
+  pointer-events: none;
+  opacity: 0.95;
+}
+
+.menu-item.oaiw-diff-menu-total .menu-item-title {
+  display: none;
+}

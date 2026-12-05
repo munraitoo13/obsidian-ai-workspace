@@ -187,35 +187,35 @@ export class ChatWorkspaceView extends ItemView {
     if (this.notesExpanded) {
       const panel = this.touchedNotesEl.createDiv({ cls: "oaiw-touched-notes-panel" });
       for (const note of notes) {
-        const row = panel.createDiv({ cls: "oaiw-touched-note-row" });
-        const top = row.createDiv({ cls: "oaiw-touched-note-main" });
-        top.createSpan({ cls: `oaiw-touched-note-badge is-${note.action}`, text: note.action });
+        const slashIdx = note.vaultPath.lastIndexOf("/");
+        const fileName = slashIdx >= 0 ? note.vaultPath.slice(slashIdx + 1) : note.vaultPath;
+        const parentDir = slashIdx >= 0 ? note.vaultPath.slice(0, slashIdx) : "";
 
-        if (note.action === "deleted") {
-          top.createSpan({ cls: "oaiw-touched-note-path is-deleted", text: note.vaultPath });
-        } else {
-          const link = top.createEl("button", {
-            type: "button",
-            cls: "oaiw-touched-note-link",
-            text: note.vaultPath
-          });
-          link.addEventListener("click", () => {
+        const row = panel.createDiv({
+          cls: `oaiw-file-row ${note.action === "deleted" ? "is-deleted" : ""}`,
+          attr: note.action === "deleted" ? {} : { role: "button", tabindex: "0" }
+        });
+        const iconEl = row.createSpan({ cls: "oaiw-file-row-icon" });
+        setIcon(iconEl, "file-text");
+        row.createSpan({ cls: "oaiw-file-row-name", text: fileName });
+        if (parentDir) {
+          row.createSpan({ cls: "oaiw-file-row-dir", text: parentDir });
+        }
+
+        const statsWrap = row.createSpan({ cls: "oaiw-diff-row-stats" });
+        statsWrap.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
+        statsWrap.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
+
+        if (note.action !== "deleted") {
+          row.addEventListener("click", () => {
             void this.app.workspace.openLinkText(note.vaultPath, "", false);
           });
-        }
-
-        const statsWrap = top.createSpan({ cls: "oaiw-diff-row-stats" });
-        if (note.addedLines > 0) {
-          statsWrap.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
-        }
-        if (note.removedLines > 0) {
-          statsWrap.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
-        }
-
-        if (note.diffText) {
-          const details = row.createEl("details", { cls: "oaiw-touched-note-diff-details" });
-          details.createEl("summary", { text: "View diff" });
-          details.createEl("pre", { cls: "oaiw-tool-diff", text: note.diffText });
+          row.addEventListener("keydown", (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              void this.app.workspace.openLinkText(note.vaultPath, "", false);
+            }
+          });
         }
       }
     }

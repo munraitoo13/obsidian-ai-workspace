@@ -12,6 +12,8 @@ export class MessageRenderer {
   private readonly app: App;
   private readonly component: Component;
   private readonly callbacks: MessageRenderCallbacks;
+  private openDiffMenu: { msgId: string; menu: Menu } | null = null;
+  private justClosedDiffMsgId: string | null = null;
 
   constructor(app: App, component: Component, callbacks: MessageRenderCallbacks) {
     this.app = app;
@@ -199,7 +201,11 @@ export class MessageRenderer {
       const diffBtn = actions.createEl("button", {
         type: "button",
         cls: "oaiw-msg-diff-btn",
-        attr: { "aria-expanded": "false", "aria-label": "Modified files in this turn" }
+        attr: {
+          "aria-expanded": "false",
+          "aria-haspopup": "menu",
+          "aria-label": "Modified files in this turn"
+        }
       });
       diffBtn.createSpan({
         text: summary.fileCount === 1 ? "1 file" : `${summary.fileCount} files`
@@ -213,42 +219,84 @@ export class MessageRenderer {
       const chev = diffBtn.createSpan({ cls: "oaiw-msg-diff-chevron" });
       setIcon(chev, "chevron-down");
 
-      const panel = msgEl.createDiv({ cls: "oaiw-msg-diff-panel is-hidden" });
-      for (const note of touched) {
-        const row = panel.createDiv({ cls: "oaiw-touched-note-row" });
-        const top = row.createDiv({ cls: "oaiw-touched-note-main" });
-        top.createSpan({ cls: `oaiw-touched-note-badge is-${note.action}`, text: note.action });
-        if (note.action === "deleted") {
-          top.createSpan({ cls: "oaiw-touched-note-path is-deleted", text: note.vaultPath });
-        } else {
-          const link = top.createEl("button", {
-            type: "button",
-            cls: "oaiw-touched-note-link",
-            text: note.vaultPath
-          });
-          link.addEventListener("click", () => {
-            void this.app.workspace.openLinkText(note.vaultPath, "", false);
-          });
+      diffBtn.addEventListener("pointerdown", () => {
+        if (this.openDiffMenu?.msgId === msg.id) {
+          this.justClosedDiffMsgId = msg.id;
+          this.openDiffMenu.menu.hide();
         }
-        const statsWrap = top.createSpan({ cls: "oaiw-diff-row-stats" });
-        if (note.addedLines > 0) {
-          statsWrap.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
-        }
-        if (note.removedLines > 0) {
-          statsWrap.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
-        }
-        if (note.diffText) {
-          const details = row.createEl("details", { cls: "oaiw-touched-note-diff-details" });
-          details.createEl("summary", { text: "View diff" });
-          details.createEl("pre", { cls: "oaiw-tool-diff", text: note.diffText });
-        }
-      }
+      });
 
       diffBtn.addEventListener("click", () => {
-        const isOpen = !panel.hasClass("is-hidden");
-        panel.toggleClass("is-hidden", isOpen);
-        diffBtn.toggleClass("is-open", !isOpen);
-        diffBtn.setAttr("aria-expanded", isOpen ? "false" : "true");
+        if (this.justClosedDiffMsgId === msg.id) {
+          this.justClosedDiffMsgId = null;
+          return;
+        }
+
+        const menu = new Menu();
+        this.openDiffMenu = { msgId: msg.id, menu };
+        diffBtn.addClass("is-open");
+        diffBtn.setAttr("aria-expanded", "true");
+
+        for (const note of touched) {
+          const slashIdx = note.vaultPath.lastIndexOf("/");
+          const fileName = slashIdx >= 0 ? note.vaultPath.slice(slashIdx + 1) : note.vaultPath;
+          const parentDir = slashIdx >= 0 ? note.vaultPath.slice(0, slashIdx) : "";
+
+          menu.addItem((item) => {
+            item.setIcon("file-text").setTitle(fileName);
+            if (note.action !== "deleted") {
+              item.onClick(() => {
+                void this.app.workspace.openLinkText(note.vaultPath, "", false);
+              });
+            } else {
+              item.setDisabled(true);
+            }
+
+            const dom = (item as unknown as { dom?: HTMLElement }).dom;
+            if (dom) {
+              dom.addClass("oaiw-diff-menu-item");
+              if (parentDir) {
+                const titleEl = dom.querySelector(".menu-item-title");
+                titleEl?.createSpan({ cls: "oaiw-diff-menu-dir", text: ` ${parentDir}` });
+              }
+              const stats = dom.createSpan({ cls: "oaiw-diff-row-stats" });
+              stats.createSpan({ cls: "oaiw-diff-stat-add", text: `+${note.addedLines}` });
+              stats.createSpan({ cls: "oaiw-diff-stat-del", text: `-${note.removedLines}` });
+            }
+          });
+        }
+
+        menu.addSeparator();
+        menu.addItem((item) => {
+          item.setDisabled(true).setTitle("");
+          const dom = (item as unknown as { dom?: HTMLElement }).dom;
+          if (dom) {
+            dom.addClass("oaiw-diff-menu-total");
+            const stats = dom.createSpan({ cls: "oaiw-diff-row-stats" });
+            stats.createSpan({ cls: "oaiw-diff-stat-add", text: `+${summary.totalAdded}` });
+            stats.createSpan({ cls: "oaiw-diff-stat-del", text: `-${summary.totalRemoved}` });
+          }
+        });
+
+        menu.onHide(() => {
+          if (this.openDiffMenu?.menu === menu) {
+            this.openDiffMenu = null;
+          }
+          diffBtn.removeClass("is-open");
+          diffBtn.setAttr("aria-expanded", "false");
+        });
+
+        const rect = diffBtn.getBoundingClientRect();
+        menu.showAtPosition({ x: rect.left, y: rect.bottom + 6 });
+        const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+        if (menuEl) {
+          const menuRect = menuEl.getBoundingClientRect();
+          if (rect.bottom + 6 + menuRect.height > window.innerHeight - 8) {
+            menuEl.style.top = `${Math.max(8, rect.top - menuRect.height - 6)}px`;
+          } else {
+            menuEl.style.top = `${rect.bottom + 6}px`;
+          }
+        }
       });
     }
   }
