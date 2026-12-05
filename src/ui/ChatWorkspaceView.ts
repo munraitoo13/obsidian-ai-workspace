@@ -1,4 +1,5 @@
-import { ItemView, WorkspaceLeaf } from "obsidian";
+import { ItemView, WorkspaceLeaf, setIcon } from "obsidian";
+import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
 import {
   AttachmentRecord,
   ChatMessage,
@@ -14,6 +15,7 @@ export interface ChatWorkspaceCallbacks {
   getActiveConversation: () => Conversation | null;
   getMessages: (conversationId: string) => ChatMessage[];
   getConfigOptions: (conversationId: string | null) => SessionConfigOption[];
+  getVaultRootPath: () => string;
   onSendMessage: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
   onCancelTurn: () => Promise<void>;
   onConfigChange: (configId: string, value: string) => Promise<void>;
@@ -33,8 +35,10 @@ export class ChatWorkspaceView extends ItemView {
   private bodyEl: HTMLElement | null = null;
   private messagesEl: HTMLElement | null = null;
   private composerEl: HTMLElement | null = null;
+  private touchedNotesEl: HTMLElement | null = null;
   private renderedConvId: string | null = null;
   private renderedCount = 0;
+  private notesExpanded = false;
 
   constructor(leaf: WorkspaceLeaf, callbacks: ChatWorkspaceCallbacks) {
     super(leaf);
@@ -96,7 +100,9 @@ export class ChatWorkspaceView extends ItemView {
     if (!conv || messages.length === 0) {
       this.renderedConvId = conv?.id ?? null;
       this.renderedCount = 0;
+      this.notesExpanded = false;
       this.messagesEl = null;
+      this.touchedNotesEl = null;
       this.bodyEl.empty();
       this.bodyEl.addClass("is-empty-state");
 
@@ -111,8 +117,13 @@ export class ChatWorkspaceView extends ItemView {
       return;
     }
 
+    const switchedConv = this.renderedConvId !== conv.id;
+    if (switchedConv) {
+      this.notesExpanded = false;
+    }
+
     const needsFullRebuild =
-      this.renderedConvId !== conv.id ||
+      switchedConv ||
       this.messagesEl === null ||
       this.renderedCount !== messages.length;
 
@@ -131,11 +142,17 @@ export class ChatWorkspaceView extends ItemView {
         await this.renderer.renderMessage(this.messagesEl, msg);
       }
 
-      this.composerEl = this.bodyEl.createDiv({ cls: "oaiw-composer-wrap is-bottom" });
+      const bottomWrap = this.bodyEl.createDiv({ cls: "oaiw-composer-wrap is-bottom" });
+      this.touchedNotesEl = bottomWrap.createDiv({ cls: "oaiw-touched-notes-wrap" });
+      this.renderTouchedNotes(messages);
+      this.composerEl = bottomWrap.createDiv({ cls: "oaiw-composer-box-host" });
       this.composer.render(this.composerEl, isRunning);
       this.scrollToBottom();
-    } else if (this.composerEl) {
-      this.composer.render(this.composerEl, isRunning);
+    } else {
+      this.renderTouchedNotes(messages);
+      if (this.composerEl) {
+        this.composer.render(this.composerEl, isRunning);
+      }
     }
   }
 
@@ -148,9 +165,68 @@ export class ChatWorkspaceView extends ItemView {
     } else {
       await this.renderer.renderMessage(this.messagesEl, message);
     }
+    this.renderTouchedNotes(this.callbacks.getMessages(conversationId));
     if (wasNearBottom) {
       this.scrollToBottom();
     }
+  }
+
+  private renderTouchedNotes(messages: ChatMessage[]): void {
+    if (!this.touchedNotesEl) return;
+    this.touchedNotesEl.empty();
+
+    const notes = extractModifiedVaultNotes(messages, this.callbacks.getVaultRootPath());
+    if (notes.length === 0) {
+      this.touchedNotesEl.addClass("is-hidden");
+      return;
+    }
+
+    this.touchedNotesEl.removeClass("is-hidden");
+
+    if (this.notesExpanded) {
+      const panel = this.touchedNotesEl.createDiv({ cls: "oaiw-touched-notes-panel" });
+      for (const note of notes) {
+        const row = panel.createDiv({ cls: "oaiw-touched-note-row" });
+        const top = row.createDiv({ cls: "oaiw-touched-note-main" });
+        top.createSpan({ cls: `oaiw-touched-note-badge is-${note.action}`, text: note.action });
+
+        if (note.action === "deleted") {
+          top.createSpan({ cls: "oaiw-touched-note-path is-deleted", text: note.vaultPath });
+        } else {
+          const link = top.createEl("button", {
+            type: "button",
+            cls: "oaiw-touched-note-link",
+            text: note.vaultPath
+          });
+          link.addEventListener("click", () => {
+            void this.app.workspace.openLinkText(note.vaultPath, "", false);
+          });
+        }
+
+        if (note.diffText) {
+          const details = row.createEl("details", { cls: "oaiw-touched-note-diff-details" });
+          details.createEl("summary", { text: "View diff" });
+          details.createEl("pre", { cls: "oaiw-tool-diff", text: note.diffText });
+        }
+      }
+    }
+
+    const label = notes.length === 1 ? "1 note modified" : `${notes.length} notes modified`;
+    const pill = this.touchedNotesEl.createEl("button", {
+      type: "button",
+      cls: `oaiw-touched-notes-pill ${this.notesExpanded ? "is-open" : ""}`,
+      attr: { "aria-expanded": this.notesExpanded ? "true" : "false" }
+    });
+    const iconSpan = pill.createSpan({ cls: "oaiw-touched-notes-icon" });
+    setIcon(iconSpan, "file-diff");
+    pill.createSpan({ text: label });
+    const chevronSpan = pill.createSpan({ cls: "oaiw-touched-notes-chevron" });
+    setIcon(chevronSpan, "chevron-up");
+
+    pill.addEventListener("click", () => {
+      this.notesExpanded = !this.notesExpanded;
+      this.renderTouchedNotes(this.callbacks.getMessages(this.renderedConvId ?? ""));
+    });
   }
 
   private syncTabTitle(): void {

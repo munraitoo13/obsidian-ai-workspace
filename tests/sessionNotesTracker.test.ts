@@ -1,0 +1,74 @@
+import { describe, expect, it } from "vitest";
+import { extractModifiedVaultNotes } from "../src/context/SessionNotesTracker";
+import { ChatMessage } from "../src/types/domain";
+
+describe("SessionNotesTracker", () => {
+  it("extracts only created, edited, and deleted Vault notes and excludes reads and external paths", () => {
+    const vaultRoot = "/home/user/Vault";
+    const messages: ChatMessage[] = [
+      {
+        id: "m1",
+        conversationId: "c1",
+        role: "assistant",
+        text: "",
+        createdAt: 1000,
+        sequence: 1,
+        toolCalls: [
+          {
+            id: "t-read",
+            title: "Read note",
+            kind: "read",
+            status: "completed",
+            locations: ["/home/user/Vault/00. Inbox/ReadOnly.md"]
+          },
+          {
+            id: "t-ext",
+            title: "Edit file",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Projects/app/index.ts"],
+            diffText: "- a\n+ b"
+          },
+          {
+            id: "t-obs",
+            title: "Edit plugin config",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Vault/.obsidian/plugins/test/data.json"]
+          },
+          {
+            id: "t-create",
+            title: "Create note",
+            kind: "create",
+            status: "completed",
+            locations: ["00. Inbox/New Note.md"]
+          },
+          {
+            id: "t-edit",
+            title: "Edit note",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Vault/01. Projects/Plan.md"],
+            diffText: "--- 01. Projects/Plan.md\n- old\n+ new"
+          },
+          {
+            id: "t-del",
+            title: "Delete note",
+            kind: "delete",
+            status: "completed",
+            locations: ["00. Inbox/Old.md"]
+          }
+        ]
+      }
+    ];
+
+    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    expect(notes).toHaveLength(3);
+    expect(notes.map((n) => [n.vaultPath, n.action])).toEqual([
+      ["00. Inbox/New Note.md", "created"],
+      ["01. Projects/Plan.md", "edited"],
+      ["00. Inbox/Old.md", "deleted"]
+    ]);
+    expect(notes[1]?.diffText).toContain("+ new");
+  });
+});

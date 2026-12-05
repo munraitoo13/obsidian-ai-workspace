@@ -138,6 +138,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           getActiveConversation: () => this.controller.getActiveConversation(),
           getMessages: (id) => this.controller.getMessages(id),
           getConfigOptions: (id) => this.controller.getConfigOptions(id),
+          getVaultRootPath: () => this.getVaultRootPath(),
           onSendMessage: (text, attachments) => this.controller.sendMessage(text, attachments),
           onCancelTurn: () => this.controller.cancelActiveTurn(),
           onConfigChange: (configId, value) => this.controller.setConfigOption(configId, value),

@@ -876,3 +876,134 @@
   background: color-mix(in srgb, var(--text-error) 14%, transparent);
   background-color: color-mix(in srgb, var(--text-error) 14%, transparent);
 }
+
+/* Collapsible modified Vault notes pill above floating composer */
+.oaiw-touched-notes-wrap {
+  pointer-events: auto;
+  max-width: 780px;
+  margin: 0 auto 8px auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+}
+
+.oaiw-composer-wrap.is-bottom button.oaiw-touched-notes-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 26px;
+  padding: 0 11px;
+  border-radius: 9999px;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12);
+  color: var(--text-muted);
+  font-size: var(--font-ui-smaller);
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.oaiw-composer-wrap.is-bottom button.oaiw-touched-notes-pill:hover,
+.oaiw-composer-wrap.is-bottom button.oaiw-touched-notes-pill.is-open {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.oaiw-touched-notes-icon,
+.oaiw-touched-notes-chevron {
+  display: inline-flex;
+  align-items: center;
+}
+
+.oaiw-touched-notes-icon svg,
+.oaiw-touched-notes-chevron svg {
+  width: 12px;
+  height: 12px;
+}
+
+.oaiw-touched-notes-chevron {
+  transition: transform 160ms ease;
+}
+
+.oaiw-touched-notes-pill.is-open .oaiw-touched-notes-chevron {
+  transform: rotate(180deg);
+}
+
+.oaiw-touched-notes-panel {
+  width: 100%;
+  max-height: 220px;
+  overflow-y: auto;
+  background: var(--background-secondary);
+  border: 1px solid var(--background-modifier-border);
+  border-radius: 14px;
+  padding: 8px 10px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.oaiw-touched-note-row {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.oaiw-touched-note-main {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: var(--font-ui-small);
+}
+
+.oaiw-touched-note-badge {
+  font-size: var(--font-ui-smaller);
+  padding: 1px 6px;
+  border-radius: 9999px;
+  background: var(--background-primary);
+  color: var(--text-muted);
+  text-transform: capitalize;
+  flex-shrink: 0;
+}
+
+.oaiw-touched-note-badge.is-created {
+  color: var(--text-success);
+}
+
+.oaiw-touched-note-badge.is-deleted {
+  color: var(--text-error);
+}
+
+.oaiw-touched-notes-panel button.oaiw-touched-note-link {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  padding: 0;
+  color: var(--text-accent);
+  font-size: var(--font-ui-small);
+  cursor: pointer;
+  text-align: left;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oaiw-touched-notes-panel button.oaiw-touched-note-link:hover {
+  text-decoration: underline;
+}
+
+.oaiw-touched-note-path.is-deleted {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.oaiw-touched-note-diff-details {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  padding-left: 4px;
+}
+
+.oaiw-touched-note-diff-details summary {
+  cursor: pointer;
+}
