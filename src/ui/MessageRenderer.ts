@@ -268,7 +268,7 @@ export class MessageRenderer {
 
         menu.addSeparator();
         menu.addItem((item) => {
-          item.setDisabled(true).setTitle("");
+          item.setIcon("sigma").setTitle("Total").setDisabled(true);
           const dom = (item as unknown as { dom?: HTMLElement }).dom;
           if (dom) {
             dom.addClass("oaiw-diff-menu-total");

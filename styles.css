@@ -1236,9 +1236,27 @@
   white-space: nowrap;
 }
 
-.menu-item.oaiw-diff-menu-item {
-  gap: 12px;
+.menu-item.oaiw-diff-menu-item,
+.menu-item.oaiw-diff-menu-total {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   min-width: 220px;
+}
+
+.menu-item.oaiw-diff-menu-item .menu-item-icon,
+.menu-item.oaiw-diff-menu-total .menu-item-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-top: 0;
+}
+
+.menu-item.oaiw-diff-menu-item .menu-item-title,
+.menu-item.oaiw-diff-menu-total .menu-item-title {
+  display: inline-flex;
+  align-items: center;
+  line-height: 1.2;
 }
 
 .oaiw-diff-menu-dir {
@@ -1248,11 +1266,17 @@
 }
 
 .menu-item.oaiw-diff-menu-total {
-  justify-content: flex-end;
   pointer-events: none;
   opacity: 0.95;
 }
 
-.menu-item.oaiw-diff-menu-total .menu-item-title {
-  display: none;
+.oaiw-touched-notes-divider {
+  height: 1px;
+  background: var(--background-modifier-border);
+  margin: 2px 0;
+}
+
+.oaiw-file-row.is-total {
+  cursor: default;
+  pointer-events: none;
 }

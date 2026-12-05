@@ -184,6 +184,7 @@ export class ChatWorkspaceView extends ItemView {
 
     this.touchedNotesEl.removeClass("is-hidden");
 
+    const summary = summarizeTouchedNotes(notes);
     if (this.notesExpanded) {
       const panel = this.touchedNotesEl.createDiv({ cls: "oaiw-touched-notes-panel" });
       for (const note of notes) {
@@ -218,9 +219,16 @@ export class ChatWorkspaceView extends ItemView {
           });
         }
       }
-    }
 
-    const summary = summarizeTouchedNotes(notes);
+      panel.createDiv({ cls: "oaiw-touched-notes-divider" });
+      const totalRow = panel.createDiv({ cls: "oaiw-file-row is-total" });
+      const totalIcon = totalRow.createSpan({ cls: "oaiw-file-row-icon" });
+      setIcon(totalIcon, "sigma");
+      totalRow.createSpan({ cls: "oaiw-file-row-name", text: "Total" });
+      const totalStats = totalRow.createSpan({ cls: "oaiw-diff-row-stats" });
+      totalStats.createSpan({ cls: "oaiw-diff-stat-add", text: `+${summary.totalAdded}` });
+      totalStats.createSpan({ cls: "oaiw-diff-stat-del", text: `-${summary.totalRemoved}` });
+    }
     const label = summary.fileCount === 1 ? "1 note changed" : `${summary.fileCount} notes changed`;
     const pill = this.touchedNotesEl.createEl("button", {
       type: "button",
