@@ -1280,3 +1280,20 @@
   cursor: default;
   pointer-events: none;
 }
+
+/* User & assistant message timestamps and footer actions */
+.oaiw-msg-actions {
+  align-items: center;
+}
+
+.oaiw-msg-actions.is-user {
+  justify-content: flex-end;
+  margin-top: -4px;
+}
+
+.oaiw-msg-time {
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  cursor: default;
+  user-select: none;
+}

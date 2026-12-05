@@ -164,6 +164,15 @@ export class ConversationRepository {
     await this.database.flush();
   }
 
+  async deleteMessagesFromSequence(conversationId: string, minSequence: number): Promise<void> {
+    const db = this.database.getInstance();
+    db.run("DELETE FROM messages WHERE conversation_id = ? AND sequence >= ?", [
+      conversationId,
+      minSequence
+    ]);
+    await this.database.flush();
+  }
+
   exportAsMarkdown(conv: Conversation, messages: ChatMessage[]): string {
     const lines: string[] = [
       `## ${conv.title}`,

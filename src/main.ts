@@ -146,6 +146,8 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             this.controller.respondToPermission(requestId, optionId),
           onForkMessage: (convId, messageId) =>
             void this.controller.forkConversation(convId, messageId),
+          onUndoToMessage: (convId, messageId) =>
+            this.controller.undoToMessage(convId, messageId),
           onOpenSlashCommand: (insertCb) => {
             const cmds = this.controller.getSlashCommands(this.controller.getActiveConversationId());
             if (cmds.length === 0) {

@@ -21,6 +21,7 @@ export interface ChatWorkspaceCallbacks {
   onConfigChange: (configId: string, value: string) => Promise<void>;
   onRespondPermission: (requestId: string, optionId: string) => void;
   onForkMessage: (conversationId: string, messageId: string) => void;
+  onUndoToMessage: (conversationId: string, messageId: string) => Promise<string | null>;
   onOpenVaultContext: (insertCallback: (mentionText: string, attachment?: AttachmentRecord) => void) => void;
   onOpenSlashCommand: (insertCallback: (commandText: string) => void) => void;
   onAttachFiles: (files: FileList) => Promise<AttachmentRecord[]>;
@@ -50,6 +51,15 @@ export class ChatWorkspaceView extends ItemView {
         if (conv) {
           this.callbacks.onForkMessage(conv.id, messageId);
         }
+      },
+      onUndoToMessage: (messageId) => {
+        const conv = this.callbacks.getActiveConversation();
+        if (!conv) return;
+        void this.callbacks.onUndoToMessage(conv.id, messageId).then((restored) => {
+          if (restored !== null) {
+            this.composer.setText(restored);
+          }
+        });
       },
       getVaultRootPath: () => this.callbacks.getVaultRootPath()
     });

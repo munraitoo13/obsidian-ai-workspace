@@ -494,6 +494,34 @@ export class WorkspaceController {
     this.host.onStateChanged();
   }
 
+  async undoToMessage(conversationId: string, messageId: string): Promise<string | null> {
+    const conv = this.conversations.find((c) => c.id === conversationId);
+    const msgs = this.messagesByConv.get(conversationId);
+    if (!conv || !msgs) return null;
+
+    const target = msgs.find((m) => m.id === messageId);
+    if (!target) return null;
+
+    const restoredText = target.text;
+    const remaining = msgs.filter((m) => m.sequence < target.sequence);
+    this.messagesByConv.set(conversationId, remaining);
+
+    if (conv.agentSessionId) {
+      if (this.connection) {
+        void this.connection.closeSession(conv.agentSessionId);
+      }
+      this.sessionToConvId.delete(conv.agentSessionId);
+      conv.agentSessionId = undefined;
+    }
+
+    conv.status = "ready";
+    conv.updatedAt = Date.now();
+    await this.repository?.deleteMessagesFromSequence(conversationId, target.sequence);
+    await this.repository?.saveConversation(conv);
+    this.host.onStateChanged();
+    return restoredText;
+  }
+
   async setConfigOption(configId: string, value: string): Promise<void> {
     this.draftConfigValues.set(configId, value);
     const settings = this.host.getSettings();

@@ -1,11 +1,34 @@
 import { App, Component, MarkdownRenderer, Menu, Notice, setIcon } from "obsidian";
 import { extractModifiedVaultNotes, summarizeTouchedNotes } from "../context/SessionNotesTracker";
 import { ChatMessage, PermissionPromptItem, PlanStepItem, ToolCallItem } from "../types/domain";
+import { ConfirmModal } from "./ConfirmModal";
 
 export interface MessageRenderCallbacks {
   onRespondPermission: (requestId: string, optionId: string) => void;
   onForkMessage?: (messageId: string) => void;
+  onUndoToMessage?: (messageId: string) => void;
   getVaultRootPath: () => string;
+}
+
+function formatRelativeTimestamp(timestamp: number): string {
+  const diffSec = Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
+  if (diffSec < 60) return "just now";
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDay = Math.floor(diffHr / 24);
+  return `${diffDay}d ago`;
+}
+
+function formatFullTimestamp(timestamp: number): string {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    day: "numeric",
+    year: "numeric",
+    hour: "numeric",
+    minute: "2-digit"
+  }).format(new Date(timestamp));
 }
 
 export class MessageRenderer {
@@ -104,6 +127,10 @@ export class MessageRenderer {
       msgEl.createDiv({ cls: "oaiw-msg-error", text: msg.errorText });
     }
 
+    if (msg.role === "user") {
+      this.renderUserFooterActions(msgEl, msg);
+    }
+
     if (msg.role === "assistant" && msg.text.trim().length > 0) {
       this.renderFooterActions(msgEl, msg);
     }
@@ -169,13 +196,54 @@ export class MessageRenderer {
     }
   }
 
+  private renderUserFooterActions(msgEl: HTMLElement, msg: ChatMessage): void {
+    const actions = msgEl.createDiv({ cls: "oaiw-msg-actions is-user" });
+
+    actions.createSpan({
+      cls: "oaiw-msg-time",
+      text: formatRelativeTimestamp(msg.createdAt),
+      attr: { "aria-label": formatFullTimestamp(msg.createdAt) }
+    });
+
+    if (msg.text.trim().length > 0) {
+      const copyBtn = actions.createEl("button", {
+        type: "button",
+        cls: "clickable-icon oaiw-msg-copy-btn",
+        attr: { "aria-label": "Copy message" }
+      });
+      setIcon(copyBtn, "copy");
+      copyBtn.addEventListener("click", async () => {
+        await navigator.clipboard.writeText(msg.text);
+        new Notice("Message copied to clipboard.");
+      });
+    }
+
+    if (this.callbacks.onUndoToMessage) {
+      const undoBtn = actions.createEl("button", {
+        type: "button",
+        cls: "clickable-icon oaiw-msg-undo-btn",
+        attr: { "aria-label": "Undo to this point" }
+      });
+      setIcon(undoBtn, "undo-2");
+      undoBtn.addEventListener("click", () => {
+        new ConfirmModal(this.app, {
+          title: "Undo to this point?",
+          message:
+            "This removes this message and all later replies from the chat, and restores its text in the composer. File edits already written to disk are not reverted.",
+          confirmLabel: "Undo",
+          onConfirm: () => this.callbacks.onUndoToMessage?.(msg.id)
+        }).open();
+      });
+    }
+  }
+
   private renderFooterActions(msgEl: HTMLElement, msg: ChatMessage): void {
     const actions = msgEl.createDiv({ cls: "oaiw-msg-actions" });
 
     const copyBtn = actions.createEl("button", {
       type: "button",
       cls: "clickable-icon oaiw-msg-copy-btn",
-      attr: { "aria-label": "Copy message", title: "Copy message" }
+      attr: { "aria-label": "Copy message" }
     });
     setIcon(copyBtn, "copy");
     copyBtn.addEventListener("click", async () => {
@@ -187,7 +255,7 @@ export class MessageRenderer {
       const forkBtn = actions.createEl("button", {
         type: "button",
         cls: "clickable-icon oaiw-msg-fork-btn",
-        attr: { "aria-label": "Fork conversation", title: "Fork conversation" }
+        attr: { "aria-label": "Fork conversation" }
       });
       setIcon(forkBtn, "git-branch");
       forkBtn.addEventListener("click", () => {
@@ -299,6 +367,13 @@ export class MessageRenderer {
         }
       });
     }
+
+    const ts = msg.completedAt ?? msg.createdAt;
+    actions.createSpan({
+      cls: "oaiw-msg-time",
+      text: formatRelativeTimestamp(ts),
+      attr: { "aria-label": formatFullTimestamp(ts) }
+    });
   }
 
   private renderToolCard(container: HTMLElement, tool: ToolCallItem): void {

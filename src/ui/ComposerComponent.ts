@@ -182,6 +182,17 @@ export class ComposerComponent {
     });
   }
 
+  setText(text: string): void {
+    if (!this.textareaEl) return;
+    this.textareaEl.value = text;
+    this.textareaEl.style.height = "auto";
+    const nextHeight = Math.max(44, Math.min(this.textareaEl.scrollHeight, 220));
+    this.textareaEl.style.height = `${nextHeight}px`;
+    this.textareaEl.style.overflowY = this.textareaEl.scrollHeight > 220 ? "auto" : "hidden";
+    this.updateSendButtonVisibility();
+    this.textareaEl.focus();
+  }
+
   private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): void {
     const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
     const btn = parent.createEl("button", {
