@@ -40,7 +40,7 @@ export class ComposerComponent {
     const textarea = box.createEl("textarea", {
       cls: "oaiw-composer-input",
       attr: {
-        rows: "2",
+        rows: "1",
         placeholder: "Ask Antigravity anything... (@ for vault context, / for commands)"
       }
     });
@@ -130,7 +130,9 @@ export class ComposerComponent {
 
     textarea.addEventListener("input", () => {
       textarea.style.height = "auto";
-      textarea.style.height = `${Math.min(textarea.scrollHeight, 220)}px`;
+      const nextHeight = Math.max(44, Math.min(textarea.scrollHeight, 220));
+      textarea.style.height = `${nextHeight}px`;
+      textarea.style.overflowY = textarea.scrollHeight > 220 ? "auto" : "hidden";
       this.updateSendButtonVisibility();
     });
 

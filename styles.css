@@ -214,6 +214,9 @@
   font-family: inherit;
   font-size: var(--font-ui-medium);
   line-height: 1.45;
+  min-height: 44px;
+  height: 44px;
+  overflow-y: hidden;
   outline: none;
   box-shadow: none;
 }
@@ -222,6 +225,7 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 28px;
 }
 
 .oaiw-composer-tools-left,
@@ -235,8 +239,8 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 28px;
-  height: 28px;
+  width: 26px;
+  height: 26px;
   padding: 0;
   border-radius: 9999px;
   font-size: var(--font-ui-small);
