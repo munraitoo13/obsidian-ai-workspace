@@ -53,9 +53,27 @@ export class AgentSidebarView extends ItemView {
     newBtn.createSpan({ text: "New conversation" });
     newBtn.addEventListener("click", () => this.callbacks.onNewConversation());
 
+    const archiveBtn = topBar.createEl("button", {
+      type: "button",
+      cls: "clickable-icon oaiw-icon-btn oaiw-archive-toggle",
+      attr: { "aria-label": "Show archived conversations", "aria-pressed": "false" }
+    });
+    setIcon(archiveBtn, "archive");
+    archiveBtn.addEventListener("click", () => {
+      this.showArchived = !this.showArchived;
+      archiveBtn.toggleClass("is-active", this.showArchived);
+      archiveBtn.setAttr("aria-pressed", this.showArchived ? "true" : "false");
+      archiveBtn.setAttr(
+        "aria-label",
+        this.showArchived ? "Show active conversations" : "Show archived conversations"
+      );
+      this.renderList();
+    });
+
     const settingsBtn = topBar.createEl("button", {
+      type: "button",
       cls: "clickable-icon oaiw-icon-btn",
-      attr: { "aria-label": "Workspace settings", title: "Settings" }
+      attr: { "aria-label": "Workspace settings" }
     });
     setIcon(settingsBtn, "settings");
     settingsBtn.addEventListener("click", () => this.callbacks.onOpenSettings());
@@ -71,17 +89,6 @@ export class AgentSidebarView extends ItemView {
       this.renderList();
     });
 
-    const filterRow = root.createDiv({ cls: "oaiw-sidebar-filter" });
-    const archiveToggle = filterRow.createEl("button", {
-      cls: "oaiw-text-toggle",
-      text: "Show archived"
-    });
-    archiveToggle.addEventListener("click", () => {
-      this.showArchived = !this.showArchived;
-      archiveToggle.setText(this.showArchived ? "Hide archived" : "Show archived");
-      this.renderList();
-    });
-
     this.listEl = root.createDiv({ cls: "oaiw-conversation-list" });
     this.renderList();
   }
@@ -93,12 +100,18 @@ export class AgentSidebarView extends ItemView {
     const activeId = this.callbacks.getActiveConversationId();
     const conversations = this.callbacks
       .getConversations()
-      .filter((c) => (this.showArchived ? true : !c.archived))
+      .filter((c) => c.archived === this.showArchived)
       .filter((c) => !this.searchQuery || c.title.toLowerCase().includes(this.searchQuery));
 
     if (conversations.length === 0) {
       const empty = this.listEl.createDiv({ cls: "oaiw-sidebar-empty" });
-      empty.setText(this.searchQuery ? "No matching conversations." : "No conversations yet.");
+      empty.setText(
+        this.searchQuery
+          ? "No matching conversations."
+          : this.showArchived
+            ? "No archived conversations."
+            : "No conversations yet."
+      );
       return;
     }
 

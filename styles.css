@@ -33,22 +33,10 @@
   font-size: var(--font-ui-small);
 }
 
-.oaiw-sidebar-filter {
-  display: flex;
-  justify-content: flex-end;
-}
-
-.oaiw-text-toggle {
-  background: transparent;
-  border: none;
-  color: var(--text-muted);
-  font-size: var(--font-ui-smaller);
-  cursor: pointer;
-  padding: 2px 4px;
-}
-
-.oaiw-text-toggle:hover {
+.oaiw-sidebar-header .oaiw-archive-toggle.is-active {
+  background-color: var(--background-modifier-active-hover);
   color: var(--text-normal);
+  border-radius: var(--radius-s);
 }
 
 .oaiw-conversation-list {
