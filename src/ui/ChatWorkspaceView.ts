@@ -29,7 +29,6 @@ export class ChatWorkspaceView extends ItemView {
   private readonly renderer: MessageRenderer;
   private readonly composer: ComposerComponent;
 
-  private headerEl: HTMLElement | null = null;
   private bodyEl: HTMLElement | null = null;
   private messagesEl: HTMLElement | null = null;
   private composerEl: HTMLElement | null = null;
@@ -59,7 +58,7 @@ export class ChatWorkspaceView extends ItemView {
   }
 
   getDisplayText(): string {
-    return "AI Workspace Chat";
+    return this.callbacks.getActiveConversation()?.title || "New conversation";
   }
 
   getIcon(): string {
@@ -71,13 +70,14 @@ export class ChatWorkspaceView extends ItemView {
     root.empty();
     root.addClass("oaiw-workspace");
 
-    this.headerEl = root.createDiv({ cls: "oaiw-workspace-header" });
     this.bodyEl = root.createDiv({ cls: "oaiw-workspace-body" });
     await this.render();
   }
 
   async render(): Promise<void> {
-    if (!this.headerEl || !this.bodyEl) return;
+    if (!this.bodyEl) return;
+
+    this.syncTabTitle();
 
     const conv = this.callbacks.getActiveConversation();
     const messages = conv ? this.callbacks.getMessages(conv.id) : [];
@@ -85,8 +85,6 @@ export class ChatWorkspaceView extends ItemView {
       conv?.status === "connecting" ||
       conv?.status === "thinking" ||
       conv?.status === "running_tools";
-
-    this.renderHeader(conv);
 
     if (!conv || messages.length === 0) {
       this.renderedConvId = conv?.id ?? null;
@@ -148,25 +146,8 @@ export class ChatWorkspaceView extends ItemView {
     }
   }
 
-  private renderHeader(conv: Conversation | null): void {
-    if (!this.headerEl) return;
-    this.headerEl.empty();
-
-    const left = this.headerEl.createDiv({ cls: "oaiw-header-left" });
-    left.createSpan({
-      cls: "oaiw-header-title",
-      text: conv ? conv.title : "New conversation"
-    });
-    left.createSpan({
-      cls: "oaiw-badge",
-      text: "Antigravity (ACP)"
-    });
-    if (conv) {
-      left.createSpan({
-        cls: `oaiw-status-pill is-${conv.status}`,
-        text: conv.status.replace("_", " ")
-      });
-    }
+  private syncTabTitle(): void {
+    (this.leaf as unknown as { updateHeader?: () => void }).updateHeader?.();
   }
 
   private isNearBottom(): boolean {
