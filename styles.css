@@ -109,6 +109,11 @@
   background-color: var(--text-warning);
 }
 
+/* Hide Obsidian's leaf view-header only on the chat workspace view */
+.workspace-leaf-content[data-type="obsidian-ai-workspace-chat"] > .view-header {
+  display: none;
+}
+
 /* Main workspace */
 .oaiw-workspace {
   display: flex;
