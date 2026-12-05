@@ -57,6 +57,7 @@ export class WorkspaceController {
   private configOptionsByConv = new Map<string, SessionConfigOption[]>();
   private slashCommandsByConv = new Map<string, SlashCommandItem[]>();
   private sessionToConvId = new Map<string, string>();
+  private initializingSessions = new Set<string>();
   private resumingPromises = new Map<string, Promise<void>>();
   private preTurnContentsByConv = new Map<string, Map<string, string>>();
   private activeConversationId: string | null = null;
@@ -445,26 +446,33 @@ export class WorkspaceController {
         });
         conv.agentSessionId = sessionRes.sessionId;
         this.sessionToConvId.set(sessionRes.sessionId, conv.id);
+        this.initializingSessions.add(sessionRes.sessionId);
 
-        if (sessionRes.configOptions) {
-          this.applyConfigOptionsToConv(conv, sessionRes.configOptions);
+        let finalConfigOptions = sessionRes.configOptions ?? [];
+
+        try {
+          const desiredValues: Array<[string, string | undefined]> = [
+            ["model", desiredModel],
+            ["thought_level", desiredThought],
+            ["mode", desiredMode]
+          ];
+          for (const [cfgId, val] of desiredValues) {
+            if (!val) continue;
+            try {
+              const updated = await conn.setConfigOption(sessionRes.sessionId, cfgId, val);
+              if (updated.length > 0) {
+                finalConfigOptions = updated;
+              }
+            } catch (err) {
+              this.diagnostics.log("warn", "WorkspaceController", `Could not set ${cfgId}=${val}: ${String(err)}`);
+            }
+          }
+        } finally {
+          this.initializingSessions.delete(sessionRes.sessionId);
         }
 
-        const desiredValues: Array<[string, string | undefined]> = [
-          ["model", desiredModel],
-          ["thought_level", desiredThought],
-          ["mode", desiredMode]
-        ];
-        for (const [cfgId, val] of desiredValues) {
-          if (!val) continue;
-          try {
-            const updated = await conn.setConfigOption(sessionRes.sessionId, cfgId, val);
-            if (updated.length > 0) {
-              this.applyConfigOptionsToConv(conv, updated);
-            }
-          } catch (err) {
-            this.diagnostics.log("warn", "WorkspaceController", `Could not set ${cfgId}=${val}: ${String(err)}`);
-          }
+        if (finalConfigOptions.length > 0) {
+          this.applyConfigOptionsToConv(conv, finalConfigOptions);
         }
         await this.repository?.saveConversation(conv);
       }
@@ -898,6 +906,9 @@ export class WorkspaceController {
       }
 
       case "config_options": {
+        if (this.initializingSessions.has(ev.sessionId)) {
+          return;
+        }
         this.configOptionsByConv.set(convId, ev.configOptions);
         this.host.onStateChanged();
         break;
