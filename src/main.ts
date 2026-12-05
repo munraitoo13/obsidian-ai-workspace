@@ -198,8 +198,14 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.addCommand({
       id: "new-ai-conversation",
       name: "New AI conversation",
+      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "N" }],
       callback: () => {
-        void this.activateWorkspace().then(() => this.controller.startNewConversation());
+        const activeLeaf = this.app.workspace.getMostRecentLeaf();
+        if (activeLeaf && activeLeaf.view.getViewType() === "empty") {
+          void this.openNewConversationInLeaf(activeLeaf);
+        } else {
+          void this.activateWorkspace().then(() => this.controller.startNewConversation());
+        }
       }
     });
 
@@ -240,6 +246,14 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.database.close();
   }
 
+  private async openNewConversationInLeaf(leaf: WorkspaceLeaf): Promise<void> {
+    this.controller.startNewConversation();
+    await this.ensureSidebarView();
+    await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
+    this.app.workspace.revealLeaf(leaf);
+    void this.controller.warmUp();
+  }
+
   private injectEmptyTabAction(): void {
     for (const leaf of this.app.workspace.getLeavesOfType("empty")) {
       const actionList = leaf.view.containerEl.querySelector(".empty-state-action-list");
@@ -247,27 +261,48 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
         continue;
       }
 
-      const btn = actionList.createDiv({
-        cls: "empty-state-action oaiw-empty-tab-action",
-        attr: { tabindex: "0", role: "button", "aria-label": "New conversation" }
+      const firstAction = actionList.firstElementChild as HTMLElement | null;
+      if (!firstAction) continue;
+
+      const btn = firstAction.cloneNode(true) as HTMLElement;
+      btn.addClass("oaiw-empty-tab-action");
+      btn.setAttribute("aria-label", "New conversation");
+
+      const svgEl = btn.querySelector("svg");
+      const iconParent = svgEl?.parentElement;
+      if (iconParent) {
+        iconParent.empty();
+        setIcon(iconParent, "bot");
+      }
+
+      const walker = document.createTreeWalker(btn, NodeFilter.SHOW_TEXT);
+      const textNodes: Text[] = [];
+      let node = walker.nextNode();
+      while (node) {
+        if (node.textContent && node.textContent.trim().length > 0) {
+          textNodes.push(node as Text);
+        }
+        node = walker.nextNode();
+      }
+      if (textNodes[0]) {
+        textNodes[0].textContent = "New conversation";
+      }
+      if (textNodes[1]) {
+        textNodes[1].textContent = "Ctrl + Shift + N";
+      }
+
+      firstAction.insertAdjacentElement("afterend", btn);
+
+      btn.addEventListener("click", (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        void this.openNewConversationInLeaf(leaf);
       });
-      const iconSpan = btn.createSpan({ cls: "oaiw-empty-tab-icon" });
-      setIcon(iconSpan, "bot");
-      btn.createSpan({ text: "New conversation" });
-
-      const activateInLeaf = async (): Promise<void> => {
-        this.controller.startNewConversation();
-        await this.ensureSidebarView();
-        await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
-        this.app.workspace.revealLeaf(leaf);
-        void this.controller.warmUp();
-      };
-
-      btn.addEventListener("click", () => void activateInLeaf());
       btn.addEventListener("keydown", (e) => {
         if (e.key === "Enter" || e.key === " ") {
           e.preventDefault();
-          void activateInLeaf();
+          e.stopPropagation();
+          void this.openNewConversationInLeaf(leaf);
         }
       });
     }

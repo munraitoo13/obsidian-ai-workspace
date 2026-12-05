@@ -1187,19 +1187,3 @@
   gap: 6px;
 }
 
-/* New-tab empty-state action */
-.oaiw-empty-tab-action {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.oaiw-empty-tab-icon {
-  display: inline-flex;
-  align-items: center;
-}
-
-.oaiw-empty-tab-icon svg {
-  width: 16px;
-  height: 16px;
-}
