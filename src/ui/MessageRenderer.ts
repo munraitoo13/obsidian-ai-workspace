@@ -146,7 +146,13 @@ export class MessageRenderer {
       text: label
     });
     if (tool.locations && tool.locations.length > 0) {
-      summary.createSpan({ cls: "oaiw-tool-activity-loc", text: `(${tool.locations.join(", ")})` });
+      const missingFromTitle = tool.locations.filter((loc) => {
+        const base = loc.split(/[\\/]/).pop() ?? loc;
+        return !cleanTitle.includes(base);
+      });
+      if (missingFromTitle.length > 0) {
+        summary.createSpan({ cls: "oaiw-tool-activity-loc", text: `(${missingFromTitle.join(", ")})` });
+      }
     }
 
     const body = details.createDiv({ cls: "oaiw-tool-body" });
