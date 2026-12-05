@@ -207,6 +207,100 @@ export class WorkspaceController {
     this.host.onStateChanged();
   }
 
+  async forkConversation(conversationId: string, upToMessageId?: string): Promise<void> {
+    const sourceConv = this.conversations.find((c) => c.id === conversationId);
+    if (!sourceConv) return;
+    if (!sourceConv.agentSessionId) {
+      new Notice("Send at least one message before forking this conversation.");
+      return;
+    }
+
+    try {
+      const cwd = sourceConv.workingDirectory || this.host.getVaultRootPath();
+      const conn = await this.ensureConnection(cwd);
+      if (!this.sessionToConvId.has(sourceConv.agentSessionId)) {
+        await this.tryResumeSession(sourceConv);
+      }
+      if (!sourceConv.agentSessionId) {
+        new Notice("Could not fork because the previous session could not be resumed.");
+        return;
+      }
+
+      const forked = await conn.forkSession(sourceConv.agentSessionId, cwd);
+      const now = Date.now();
+      const newId = `conv-${now}-${Math.random().toString(36).slice(2, 7)}`;
+
+      const newConv: Conversation = {
+        id: newId,
+        title: `${sourceConv.title} (Fork)`,
+        providerId: sourceConv.providerId,
+        profileId: sourceConv.profileId,
+        createdAt: now,
+        updatedAt: now,
+        status: "ready",
+        workingDirectory: cwd,
+        agentSessionId: forked.sessionId,
+        modelId: sourceConv.modelId,
+        thoughtLevel: sourceConv.thoughtLevel,
+        modeId: sourceConv.modeId,
+        pinned: false,
+        archived: false
+      };
+
+      this.sessionToConvId.set(forked.sessionId, newId);
+      if (forked.configOptions) {
+        this.applyConfigOptionsToConv(newConv, forked.configOptions);
+      }
+
+      const toRestore: Array<[string, string | undefined]> = [
+        ["model", sourceConv.modelId],
+        ["thought_level", sourceConv.thoughtLevel],
+        ["mode", sourceConv.modeId]
+      ];
+      for (const [cfgId, val] of toRestore) {
+        if (!val) continue;
+        try {
+          const updated = await conn.setConfigOption(forked.sessionId, cfgId, val);
+          if (updated.length > 0) {
+            this.applyConfigOptionsToConv(newConv, updated);
+          }
+        } catch {
+          // Keep existing option if provider rejects.
+        }
+      }
+
+      const sourceMsgs = this.messagesByConv.get(sourceConv.id) ?? [];
+      let sliceEnd = sourceMsgs.length;
+      if (upToMessageId) {
+        const idx = sourceMsgs.findIndex((m) => m.id === upToMessageId);
+        if (idx >= 0) sliceEnd = idx + 1;
+      }
+
+      const clonedMsgs: ChatMessage[] = sourceMsgs.slice(0, sliceEnd).map((m, i) => ({
+        ...m,
+        id: `${m.id}-fork-${now}-${i}`,
+        conversationId: newId,
+        sequence: i + 1
+      }));
+
+      this.conversations.unshift(newConv);
+      this.messagesByConv.set(newId, clonedMsgs);
+      this.activeConversationId = newId;
+      this.persistActiveConversationId(newId);
+
+      await this.repository?.saveConversation(newConv);
+      for (const msg of clonedMsgs) {
+        await this.repository?.saveMessage(msg);
+      }
+
+      new Notice("Conversation forked.");
+      this.host.onStateChanged();
+    } catch (err) {
+      this.diagnostics.log("error", "ForkConversation", String(err));
+      new Notice(`Fork failed: ${String(err)}`);
+    }
+  }
+
   deleteConversation(conversationId: string): void {
     const conv = this.conversations.find((c) => c.id === conversationId);
     if (conv?.agentSessionId && this.connection) {

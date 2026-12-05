@@ -3,6 +3,7 @@ import { ChatMessage, PermissionPromptItem, ToolCallItem } from "../types/domain
 
 export interface MessageRenderCallbacks {
   onRespondPermission: (requestId: string, optionId: string) => void;
+  onForkMessage?: (messageId: string) => void;
 }
 
 export class MessageRenderer {
@@ -103,6 +104,7 @@ export class MessageRenderer {
     if (msg.role === "assistant" && msg.text.trim().length > 0) {
       const actions = msgEl.createDiv({ cls: "oaiw-msg-actions" });
       const copyBtn = actions.createEl("button", {
+        type: "button",
         cls: "clickable-icon oaiw-msg-copy-btn",
         attr: { "aria-label": "Copy message", title: "Copy message" }
       });
@@ -111,6 +113,18 @@ export class MessageRenderer {
         await navigator.clipboard.writeText(msg.text);
         new Notice("Message copied to clipboard.");
       });
+
+      if (this.callbacks.onForkMessage) {
+        const forkBtn = actions.createEl("button", {
+          type: "button",
+          cls: "clickable-icon oaiw-msg-fork-btn",
+          attr: { "aria-label": "Fork conversation", title: "Fork conversation" }
+        });
+        setIcon(forkBtn, "git-branch");
+        forkBtn.addEventListener("click", () => {
+          this.callbacks.onForkMessage?.(msg.id);
+        });
+      }
     }
   }
 

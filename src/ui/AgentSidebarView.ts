@@ -11,6 +11,7 @@ export interface SidebarCallbacks {
   onSelectConversation: (conversationId: string) => void;
   onRenameConversation: (conversationId: string, newTitle: string) => void;
   onTogglePinConversation: (conversationId: string) => void;
+  onForkConversation: (conversationId: string) => void;
   onArchiveConversation: (conversationId: string) => void;
   onDeleteConversation: (conversationId: string) => void;
   onExportConversation: (conversationId: string) => void;
@@ -219,6 +220,12 @@ export class AgentSidebarView extends ItemView {
             this.callbacks.onRenameConversation(conv.id, next.trim());
           }
         })
+    );
+    menu.addItem((m) =>
+      m
+        .setTitle("Fork")
+        .setIcon("git-branch")
+        .onClick(() => this.callbacks.onForkConversation(conv.id))
     );
     menu.addItem((m) =>
       m

@@ -18,6 +18,7 @@ export interface ChatWorkspaceCallbacks {
   onCancelTurn: () => Promise<void>;
   onConfigChange: (configId: string, value: string) => Promise<void>;
   onRespondPermission: (requestId: string, optionId: string) => void;
+  onForkMessage: (conversationId: string, messageId: string) => void;
   onOpenVaultContext: (insertCallback: (mentionText: string, attachment?: AttachmentRecord) => void) => void;
   onOpenSlashCommand: (insertCallback: (commandText: string) => void) => void;
   onAttachFiles: (files: FileList) => Promise<AttachmentRecord[]>;
@@ -39,7 +40,13 @@ export class ChatWorkspaceView extends ItemView {
     super(leaf);
     this.callbacks = callbacks;
     this.renderer = new MessageRenderer(this.app, this, {
-      onRespondPermission: (requestId, optionId) => this.callbacks.onRespondPermission(requestId, optionId)
+      onRespondPermission: (requestId, optionId) => this.callbacks.onRespondPermission(requestId, optionId),
+      onForkMessage: (messageId) => {
+        const conv = this.callbacks.getActiveConversation();
+        if (conv) {
+          this.callbacks.onForkMessage(conv.id, messageId);
+        }
+      }
     });
     this.composer = new ComposerComponent({
       onSend: (text, attachments) => this.callbacks.onSendMessage(text, attachments),

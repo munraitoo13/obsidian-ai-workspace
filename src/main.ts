@@ -116,6 +116,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             void this.controller.selectConversation(id).then(() => this.ensureChatView()),
           onRenameConversation: (id, title) => this.controller.renameConversation(id, title),
           onTogglePinConversation: (id) => this.controller.togglePinConversation(id),
+          onForkConversation: (id) => void this.controller.forkConversation(id).then(() => this.ensureChatView()),
           onArchiveConversation: (id) => this.controller.archiveConversation(id),
           onDeleteConversation: (id) => this.controller.deleteConversation(id),
           onExportConversation: (id) => {
@@ -142,6 +143,8 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           onConfigChange: (configId, value) => this.controller.setConfigOption(configId, value),
           onRespondPermission: (requestId, optionId) =>
             this.controller.respondToPermission(requestId, optionId),
+          onForkMessage: (convId, messageId) =>
+            void this.controller.forkConversation(convId, messageId),
           onOpenSlashCommand: (insertCb) => {
             const cmds = this.controller.getSlashCommands(this.controller.getActiveConversationId());
             if (cmds.length === 0) {

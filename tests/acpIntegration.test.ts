@@ -45,6 +45,10 @@ describe("Antigravity ACP Integration", () => {
         { type: "text", text: "Remember the code word: NEBULA-42. Reply with only OK." }
       ]);
       expect(promptRes.stopReason).toBe("end_turn");
+
+      const forked = await conn1.forkSession(s1.sessionId, "/tmp");
+      expect(forked.sessionId).toBeTruthy();
+      expect(forked.sessionId).not.toBe(s1.sessionId);
     } finally {
       await conn1.close();
     }

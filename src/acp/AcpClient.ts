@@ -107,6 +107,17 @@ export class AcpClient implements AgentConnection {
     });
   }
 
+  async forkSession(sessionId: string, cwd: string): Promise<AcpSessionResult> {
+    if (!this.capabilities?.sessionCapabilities?.fork) {
+      throw new Error("Agent does not advertise session/fork capability.");
+    }
+    return this.transport.request<AcpSessionResult>("session/fork", {
+      sessionId,
+      cwd,
+      mcpServers: []
+    });
+  }
+
   async setConfigOption(sessionId: string, configId: string, value: string): Promise<AcpConfigOption[]> {
     const res = await this.transport.request<{ configOptions?: AcpConfigOption[] }>(
       "session/set_config_option",
