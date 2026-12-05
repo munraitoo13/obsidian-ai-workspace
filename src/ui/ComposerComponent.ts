@@ -188,8 +188,7 @@ export class ComposerComponent {
       attr: {
         "aria-label": opt.name,
         "aria-haspopup": "menu",
-        "aria-expanded": "false",
-        title: opt.name
+        "aria-expanded": "false"
       }
     });
     btn.createSpan({ cls: "oaiw-picker-label", text: activeChoice?.name ?? opt.currentValue });
@@ -233,7 +232,20 @@ export class ComposerComponent {
       });
 
       const rect = btn.getBoundingClientRect();
-      menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
+      menu.showAtPosition({ x: rect.left, y: rect.bottom + 6 });
+
+      const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
+      if (menuEl) {
+        const menuRect = menuEl.getBoundingClientRect();
+        if (rect.bottom + 6 + menuRect.height > window.innerHeight - 8) {
+          menuEl.style.top = `${Math.max(8, rect.top - menuRect.height - 6)}px`;
+        } else {
+          menuEl.style.top = `${rect.bottom + 6}px`;
+        }
+        if (rect.left + menuRect.width > window.innerWidth - 8) {
+          menuEl.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
+        }
+      }
     });
   }
 
