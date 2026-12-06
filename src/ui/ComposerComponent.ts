@@ -164,7 +164,7 @@ export class ComposerComponent {
             title: "More options"
           }
         });
-        setIcon(overflowBtn, "sliders-horizontal");
+        setIcon(overflowBtn, "plus");
         overflowBtn.addEventListener("click", () => {
           if (this.compactPopover?.btn === overflowBtn) {
             this.closeCompactPopover();
@@ -289,7 +289,8 @@ export class ComposerComponent {
       if (requiredWidth === 0) {
         const wasCompact = toolbar.hasClass("is-compact");
         if (wasCompact) toolbar.removeClass("is-compact");
-        requiredWidth = fullLeft.scrollWidth + rightTools.scrollWidth + 20;
+        const sendReserve = this.sendBtnEl?.hasClass("is-hidden") ? 36 : 0;
+        requiredWidth = fullLeft.scrollWidth + rightTools.scrollWidth + sendReserve + 24;
         if (wasCompact) toolbar.addClass("is-compact");
       }
       toolbar.toggleClass("is-compact", toolbar.clientWidth < requiredWidth);

@@ -665,6 +665,7 @@
   flex-wrap: nowrap;
   white-space: nowrap;
   min-width: 0;
+  overflow: hidden;
 }
 
 .oaiw-composer-tools-right {
@@ -699,7 +700,7 @@
   gap: 4px;
   font-size: var(--font-ui-smaller);
   height: 26px;
-  padding: 0 10px;
+  padding: 0 7px;
 }
 
 .oaiw-composer-box button.oaiw-picker-btn:hover,
@@ -728,7 +729,7 @@
 }
 
 .oaiw-picker-label {
-  max-width: 150px;
+  max-width: 130px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
