@@ -13,6 +13,7 @@ export interface AcpProviderDescriptor {
   id: ProviderId;
   displayName: string;
   binaryName: string;
+  parentBinaryName?: string;
   defaultArgs: string[];
   npxPackage?: string;
   installHint: string;
@@ -31,6 +32,7 @@ export const BUILT_IN_PROVIDER_DESCRIPTORS: AcpProviderDescriptor[] = [
     id: "claude-code",
     displayName: "Claude Code",
     binaryName: "claude-agent-acp",
+    parentBinaryName: "claude",
     defaultArgs: [],
     npxPackage: "@agentclientprotocol/claude-agent-acp",
     installHint:
@@ -40,6 +42,7 @@ export const BUILT_IN_PROVIDER_DESCRIPTORS: AcpProviderDescriptor[] = [
     id: "codex",
     displayName: "Codex",
     binaryName: "codex-acp",
+    parentBinaryName: "codex",
     defaultArgs: [],
     npxPackage: "@agentclientprotocol/codex-acp",
     installHint:
@@ -102,6 +105,15 @@ export class GenericAcpProvider implements AgentProvider {
     }
 
     if (allowNpxFallback && this.descriptor.npxPackage) {
+      if (this.descriptor.parentBinaryName) {
+        const parentPath = await this.processManager.resolveExecutable(this.descriptor.parentBinaryName);
+        if (!parentPath) {
+          return {
+            available: false,
+            reason: this.descriptor.installHint
+          };
+        }
+      }
       const npxPath = await this.processManager.resolveExecutable("npx");
       if (npxPath) {
         return {

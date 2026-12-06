@@ -6,12 +6,12 @@ AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to
 
 - **Verified platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
 - **Experimental platforms:** Obsidian Desktop on macOS and Windows (build and unit tests verified in CI; hardware CLI verification pending).
-- **Supported ACP providers:**
+- **Supported ACP providers (only locally detected providers appear in the composer):**
   - **Antigravity:** `agy acp`
-  - **Claude Code:** `claude-agent-acp` (local binary or opt-in `npx -y @agentclientprotocol/claude-agent-acp`)
-  - **Codex:** `codex-acp` (local binary or opt-in `npx -y @agentclientprotocol/codex-acp`)
+  - **Claude Code:** `claude-agent-acp` (local binary or default `npx` fallback when `claude` is installed)
+  - **Codex:** `codex-acp` (local binary or default `npx` fallback when `codex` is installed)
   - **OpenCode:** `opencode acp`
-  - **Custom ACP:** Any compliant local ACP executable and arguments
+  - **Custom ACP:** Any compliant local ACP executable and arguments configured in Settings
 - **Unsupported platforms:** Mobile applications and cloud sync are out of scope.
 
 ## Prerequisites

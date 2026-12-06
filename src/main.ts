@@ -270,7 +270,10 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.addSettingTab(
       new WorkspaceSettingsTab(this.app, this, {
         settings: this.settings,
-        saveSettings: () => this.saveSettings(),
+        saveSettings: async () => {
+          await this.saveSettings();
+          void this.controller.refreshAvailableProviders();
+        },
         detectAndTestConnection: (providerId?: ProviderId) =>
           this.controller.detectAndTestConnection(providerId),
         getDiagnosticsSummary: () => this.diagnostics.formatSummary(),
@@ -368,6 +371,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
       })
     );
     this.app.workspace.onLayoutReady(() => this.injectEmptyTabAction());
+    void this.controller.refreshAvailableProviders();
   }
 
   onunload(): void {
@@ -441,6 +445,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
   async activateWorkspace(): Promise<void> {
     await this.ensureSidebarView();
     await this.ensureChatView();
+    void this.controller.refreshAvailableProviders();
     void this.controller.warmUp();
 
     if (!this.settings.exclusionsPrompted) {

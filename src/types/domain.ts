@@ -56,12 +56,12 @@ export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderProfileSettings> = {
   "claude-code": {
     executablePath: "",
     args: [],
-    allowNpxFallback: false
+    allowNpxFallback: true
   },
   codex: {
     executablePath: "",
     args: [],
-    allowNpxFallback: false
+    allowNpxFallback: true
   },
   opencode: {
     executablePath: "",

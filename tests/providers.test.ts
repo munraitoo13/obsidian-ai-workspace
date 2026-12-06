@@ -32,17 +32,23 @@ describe("Multi-provider ACP support", () => {
     ]);
   });
 
-  it("uses opt-in npx fallback only when enabled for adapter providers", async () => {
+  it("requires parent CLI or local adapter before enabling npx fallback", async () => {
     const diag = new DiagnosticsService();
     const pm = new ProcessManager(diag);
+    let hasClaudeCli = false;
     vi.spyOn(pm, "resolveExecutable").mockImplementation(async (bin) => {
       if (bin === "npx") return "/usr/bin/npx";
+      if (bin === "claude" && hasClaudeCli) return "/usr/bin/claude";
       return null;
     });
 
     const claudeDesc = BUILT_IN_PROVIDER_DESCRIPTORS.find((d) => d.id === "claude-code")!;
     const claude = new GenericAcpProvider(claudeDesc, pm, diag);
 
+    const noParent = await claude.detect("", true);
+    expect(noParent.available).toBe(false);
+
+    hasClaudeCli = true;
     const disabled = await claude.detect("", false);
     expect(disabled.available).toBe(false);
     expect(disabled.reason).toContain("npx");
@@ -51,6 +57,40 @@ describe("Multi-provider ACP support", () => {
     expect(enabled.available).toBe(true);
     expect(enabled.executablePath).toBe("/usr/bin/npx");
     expect(enabled.version).toContain("@agentclientprotocol/claude-agent-acp");
+  });
+
+  it("filters composer providers to locally detected providers and updates draft fallback", async () => {
+    const diag = new DiagnosticsService();
+    const pm = new ProcessManager(diag);
+    const registry = new ProviderRegistry();
+
+    const makeDetectOnly = (id: string, displayName: string, available: boolean): AgentProvider => ({
+      id,
+      displayName,
+      detect: async () => (available ? { available: true, executablePath: `/usr/bin/${id}` } : { available: false }),
+      start: async () => {
+        throw new Error("not used");
+      }
+    });
+
+    registry.register(makeDetectOnly("antigravity", "Antigravity", false));
+    registry.register(makeDetectOnly("claude-code", "Claude Code", false));
+    registry.register(makeDetectOnly("codex", "Codex", true));
+    registry.register(makeDetectOnly("opencode", "OpenCode", true));
+    registry.register(makeDetectOnly("custom", "Custom ACP", false));
+
+    const controller = new WorkspaceController(registry, pm, diag, {
+      getSettings: () => ({ ...DEFAULT_SETTINGS }),
+      getVaultRootPath: () => "/tmp/vault",
+      buildPromptBlocks: async (text) => [{ type: "text", text }],
+      resolveSystemPromptAppend: async () => undefined,
+      onStateChanged: () => undefined,
+      onMessageUpdated: () => undefined
+    });
+
+    await controller.refreshAvailableProviders();
+    expect(controller.getAvailableProviders().map((p) => p.id)).toEqual(["codex", "opencode"]);
+    expect(controller.getActiveProviderId()).toBe("codex");
   });
 
   it("synthesizes model and mode config options when configOptions is absent", () => {

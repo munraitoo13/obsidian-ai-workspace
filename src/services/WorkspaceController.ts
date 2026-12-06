@@ -114,6 +114,8 @@ export class WorkspaceController {
   private slashCommandsByProvider = new Map<string, SlashCommandItem[]>();
   private draftConfigValuesByProvider = new Map<string, Map<string, string>>();
   private warmingUpProviders = new Set<string>();
+  private detectedProviderIds = new Set<ProviderId>();
+  private availabilityScanned = false;
 
   constructor(
     registry: ProviderRegistry,
@@ -192,9 +194,39 @@ export class WorkspaceController {
     };
   }
 
+  async refreshAvailableProviders(): Promise<void> {
+    const providers = this.registry.list();
+    const detected = new Set<ProviderId>();
+
+    await Promise.all(
+      providers.map(async (provider) => {
+        const pid = provider.id as ProviderId;
+        const profile = this.getProviderSettings(pid);
+        try {
+          const avail = await provider.detect(profile.executablePath, profile.allowNpxFallback);
+          if (avail.available) {
+            detected.add(pid);
+          }
+        } catch {
+          // Treat failed detection as unavailable.
+        }
+      })
+    );
+
+    this.detectedProviderIds = detected;
+    this.availabilityScanned = true;
+    if (detected.size > 0 && !detected.has(this.draftProviderId)) {
+      const firstDetected = providers.find((p) => detected.has(p.id as ProviderId));
+      if (firstDetected) {
+        this.draftProviderId = firstDetected.id as ProviderId;
+      }
+    }
+    this.host.onStateChanged();
+  }
+
   getAvailableProviders(): Array<{ id: ProviderId; displayName: string }> {
     const settings = this.host.getSettings();
-    return this.registry.list().map((p) => {
+    const all = this.registry.list().map((p) => {
       const id = p.id as ProviderId;
       const customName = id === "custom" ? settings.providers?.custom?.displayName?.trim() : "";
       return {
@@ -202,6 +234,19 @@ export class WorkspaceController {
         displayName: customName || p.displayName
       };
     });
+
+    if (!this.availabilityScanned) {
+      return all;
+    }
+
+    if (this.detectedProviderIds.size === 0) {
+      const fallbackId = settings.defaultProviderId ?? "antigravity";
+      const fallback = all.filter((p) => p.id === fallbackId);
+      return fallback.length > 0 ? fallback : all.slice(0, 1);
+    }
+
+    const activeConvProvider = this.getActiveConversation()?.providerId as ProviderId | undefined;
+    return all.filter((p) => this.detectedProviderIds.has(p.id) || p.id === activeConvProvider);
   }
 
   getActiveProviderId(conversationId?: string | null): ProviderId {

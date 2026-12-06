@@ -1,6 +1,6 @@
 {
   "name": "obsidian-ai-workspace",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "description": "An open-source AI agent workspace inside Obsidian using the Agent Client Protocol (ACP).",
   "main": "main.js",
   "scripts": {

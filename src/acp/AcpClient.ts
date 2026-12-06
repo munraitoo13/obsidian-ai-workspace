@@ -48,7 +48,7 @@ export class AcpClient implements AgentConnection {
       protocolVersion: 1,
       clientInfo: {
         name: "ai-workspace",
-        version: "0.1.2"
+        version: "0.2.0"
       },
       clientCapabilities: {}
     });
