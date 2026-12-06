@@ -111,7 +111,7 @@ function countFallbackDiffLines(diffText?: string): { added: number; removed: nu
 export function extractModifiedVaultNotes(
   messages: ChatMessage[],
   vaultRoot: string,
-  configDir = [".obsidian"].join("")
+  configDir = ""
 ): TouchedVaultNote[] {
   const byPath = new Map<string, TouchedVaultNote>();
 

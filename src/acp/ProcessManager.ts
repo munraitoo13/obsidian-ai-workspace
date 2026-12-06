@@ -2,6 +2,7 @@ import { ChildProcessWithoutNullStreams, execFile, spawn } from "child_process";
 import fs from "fs";
 import os from "os";
 import path from "path";
+import { clearTimeout as cancelTimeout, setTimeout as scheduleTimeout } from "node:timers";
 import { promisify } from "util";
 import { DiagnosticsService } from "../services/DiagnosticsService";
 
@@ -95,7 +96,7 @@ export class ProcessManager {
           return;
         }
         await new Promise<void>((resolve) => {
-          const forceTimer = globalThis.setTimeout(() => {
+          const forceTimer = scheduleTimeout(() => {
             if (child.exitCode === null) {
               try {
                 child.kill("SIGKILL");
@@ -108,7 +109,7 @@ export class ProcessManager {
           }, 2500);
 
           child.once("exit", () => {
-            globalThis.clearTimeout(forceTimer);
+            cancelTimeout(forceTimer);
             this.activeProcesses.delete(managed);
             resolve();
           });
@@ -117,7 +118,7 @@ export class ProcessManager {
             child.stdin.end();
             child.kill("SIGTERM");
           } catch {
-            globalThis.clearTimeout(forceTimer);
+            cancelTimeout(forceTimer);
             this.activeProcesses.delete(managed);
             resolve();
           }

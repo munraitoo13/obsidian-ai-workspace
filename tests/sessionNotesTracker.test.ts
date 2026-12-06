@@ -62,7 +62,7 @@ describe("SessionNotesTracker", () => {
       }
     ];
 
-    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    const notes = extractModifiedVaultNotes(messages, vaultRoot, ".obsidian");
     expect(notes).toHaveLength(3);
     expect(notes.map((n) => [n.vaultPath, n.action])).toEqual([
       ["00. Inbox/New Note.md", "created"],
@@ -103,7 +103,7 @@ describe("SessionNotesTracker", () => {
       }
     ];
 
-    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    const notes = extractModifiedVaultNotes(messages, vaultRoot, ".obsidian");
     expect(notes).toHaveLength(1);
     expect(notes[0]?.addedLines).toBe(7);
     expect(notes[0]?.removedLines).toBe(0);
@@ -152,7 +152,7 @@ describe("SessionNotesTracker", () => {
       }
     ];
 
-    const notes = extractModifiedVaultNotes(messages, vaultRoot);
+    const notes = extractModifiedVaultNotes(messages, vaultRoot, ".obsidian");
     expect(notes).toHaveLength(2);
     expect(notes.find((n) => n.vaultPath === "00. Inbox/Temp.md")).toMatchObject({
       action: "deleted",

@@ -424,7 +424,7 @@ export class MessageRenderer {
       body.createEl("pre", { cls: "oaiw-tool-pre", text: tool.outputText });
     }
     if (!tool.rawInput && !tool.diffText && !tool.outputText) {
-      body.createEl("span", { cls: "oaiw-muted", text: "No additional details." });
+      body.createSpan({ cls: "oaiw-muted", text: "No additional details." });
     }
   }
 
