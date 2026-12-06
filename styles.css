@@ -1423,3 +1423,13 @@
   color: var(--text-muted);
   user-select: none;
 }
+
+.oaiw-provider-loading {
+  display: inline-flex;
+  align-items: center;
+  height: 24px;
+  padding: 0 6px;
+  font-size: var(--font-ui-smaller);
+  color: var(--text-muted);
+  opacity: 0.75;
+}

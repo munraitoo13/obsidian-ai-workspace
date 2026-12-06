@@ -163,6 +163,113 @@ describe("Multi-provider ACP support", () => {
     expect(updatedMessages.some((m) => m.errorText?.includes("Could not locate codex-acp."))).toBe(true);
   });
 
+  it("prefetches options on draft provider switch and refreshes on draft model change", async () => {
+    const diag = new DiagnosticsService();
+    const pm = new ProcessManager(diag);
+    const registry = new ProviderRegistry();
+    let emitEvent: ((ev: any) => void) | null = null;
+    let probeCount = 0;
+
+    const conn: AgentConnection = {
+      providerId: "claude-code",
+      displayName: "Claude Code",
+      initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }),
+      getCapabilities: () => ({}),
+      createSession: async () => {
+        probeCount++;
+        if (probeCount === 1) {
+          setTimeout(() => {
+            emitEvent?.({
+              type: "config_options",
+              sessionId: "probe-1",
+              configOptions: [
+                {
+                  id: "model",
+                  name: "Model",
+                  category: "model",
+                  currentValue: "sonnet",
+                  options: [
+                    { value: "sonnet", name: "Sonnet" },
+                    { value: "opus", name: "Opus" }
+                  ]
+                }
+              ]
+            });
+          }, 10);
+        }
+        return { sessionId: `probe-${probeCount}` };
+      },
+      resumeSession: async () => ({ sessionId: "probe-1" }),
+      loadSession: async () => ({ sessionId: "probe-1" }),
+      forkSession: async () => ({ sessionId: "probe-2" }),
+      setConfigOption: async (_sid, cfgId, val) => {
+        if (cfgId === "model" && val === "opus") {
+          return [
+            {
+              id: "model",
+              name: "Model",
+              category: "model",
+              type: "select",
+              currentValue: "opus",
+              options: [
+                { value: "sonnet", name: "Sonnet" },
+                { value: "opus", name: "Opus" }
+              ]
+            },
+            {
+              id: "thought_level",
+              name: "Thinking",
+              category: "thought_level",
+              type: "select",
+              currentValue: "high",
+              options: [
+                { value: "low", name: "Low" },
+                { value: "high", name: "High" }
+              ]
+            }
+          ];
+        }
+        return [];
+      },
+      sendPrompt: async () => ({ stopReason: "end_turn" }),
+      cancel: () => undefined,
+      respondToPermission: () => undefined,
+      closeSession: async () => undefined,
+      onEvent: (listener) => {
+        emitEvent = listener;
+        return () => {
+          emitEvent = null;
+        };
+      },
+      close: async () => undefined
+    };
+
+    registry.register({
+      id: "claude-code",
+      displayName: "Claude Code",
+      detect: async () => ({ available: true, executablePath: "/usr/bin/claude-agent-acp" }),
+      start: async () => conn
+    });
+
+    const controller = new WorkspaceController(registry, pm, diag, {
+      getSettings: () => ({ ...DEFAULT_SETTINGS }),
+      getVaultRootPath: () => "/tmp/vault",
+      buildPromptBlocks: async (text) => [{ type: "text", text }],
+      resolveSystemPromptAppend: async () => undefined,
+      onStateChanged: () => undefined,
+      onMessageUpdated: () => undefined
+    });
+
+    controller.setDraftProvider("claude-code");
+    await new Promise((r) => setTimeout(r, 80));
+    expect(controller.getConfigOptions(null).map((o) => o.id)).toEqual(["model"]);
+
+    await controller.setConfigOption("model", "opus");
+    await new Promise((r) => setTimeout(r, 50));
+    expect(controller.getConfigOptions(null).map((o) => o.id)).toEqual(["model", "thought_level"]);
+    await controller.closeAll();
+  });
+
   it("initializes live opencode acp when installed", async () => {
     const diag = new DiagnosticsService();
     const pm = new ProcessManager(diag);

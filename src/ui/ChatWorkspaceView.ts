@@ -20,6 +20,7 @@ export interface ChatWorkspaceCallbacks {
   getActiveProviderId: (conversationId: string | null) => ProviderId;
   onSelectDraftProvider: (providerId: ProviderId) => void;
   canForkConversation: (conversationId: string | null) => boolean;
+  isLoadingProviderOptions?: (conversationId: string | null) => boolean;
   getVaultRootPath: () => string;
   onSendMessage: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
   onCancelTurn: () => Promise<void>;
@@ -90,7 +91,10 @@ export class ChatWorkspaceView extends ItemView {
         if (!conv) return true;
         return this.callbacks.getMessages(conv.id).length === 0;
       },
-      onSelectProvider: (providerId) => this.callbacks.onSelectDraftProvider(providerId)
+      onSelectProvider: (providerId) => this.callbacks.onSelectDraftProvider(providerId),
+      isLoadingOptions: () =>
+        this.callbacks.isLoadingProviderOptions?.(this.callbacks.getActiveConversation()?.id ?? null) ??
+        false
     });
   }
 

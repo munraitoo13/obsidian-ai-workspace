@@ -189,6 +189,8 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           getActiveProviderId: (id) => this.controller.getActiveProviderId(id),
           onSelectDraftProvider: (providerId) => this.controller.setDraftProvider(providerId),
           canForkConversation: (id) => this.controller.supportsFork(id),
+          isLoadingProviderOptions: (id) =>
+            this.controller.isWarmingUp(this.controller.getActiveProviderId(id)),
           getVaultRootPath: () => this.getVaultRootPath(),
           onSendMessage: (text, attachments) => this.controller.sendMessage(text, attachments),
           onCancelTurn: () => this.controller.cancelActiveTurn(),

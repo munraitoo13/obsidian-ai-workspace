@@ -14,6 +14,7 @@ export interface ComposerCallbacks {
   getActiveProviderId?: () => ProviderId;
   canSwitchProvider?: () => boolean;
   onSelectProvider?: (providerId: ProviderId) => void;
+  isLoadingOptions?: () => boolean;
 }
 
 export class ComposerComponent {
@@ -145,6 +146,8 @@ export class ComposerComponent {
       for (const opt of leftOptions) {
         this.renderPickerButton(pickersWrap, opt);
       }
+    } else if (this.callbacks.isLoadingOptions?.()) {
+      fullLeft.createSpan({ cls: "oaiw-provider-loading", text: "Loading options..." });
     }
 
     compactBtn.addEventListener("click", () => {

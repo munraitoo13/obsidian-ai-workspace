@@ -1,4 +1,5 @@
 import { Notice } from "obsidian";
+import { setTimeout as delayTimeout } from "node:timers";
 import { computeLineDiffStats, MappedAgentEvent } from "../acp/EventMapper";
 import { ProcessManager } from "../acp/ProcessManager";
 import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
@@ -112,7 +113,7 @@ export class WorkspaceController {
   private configOptionsByProvider = new Map<string, SessionConfigOption[]>();
   private slashCommandsByProvider = new Map<string, SlashCommandItem[]>();
   private draftConfigValuesByProvider = new Map<string, Map<string, string>>();
-  private warmedUpProviders = new Set<string>();
+  private warmingUpProviders = new Set<string>();
 
   constructor(
     registry: ProviderRegistry,
@@ -234,28 +235,44 @@ export class WorkspaceController {
     return Boolean(caps.sessionCapabilities?.fork);
   }
 
+  isWarmingUp(providerId?: ProviderId): boolean {
+    const pid = providerId ?? this.getActiveProviderId();
+    return this.warmingUpProviders.has(pid);
+  }
+
   async warmUp(providerId?: ProviderId): Promise<void> {
     const pid = providerId ?? this.getActiveProviderId();
-    if (this.warmedUpProviders.has(pid)) return;
-    this.warmedUpProviders.add(pid);
+    if (this.warmingUpProviders.has(pid)) return;
+    const cachedOpts = this.configOptionsByProvider.get(pid) ?? [];
+    const cachedCmds = this.slashCommandsByProvider.get(pid) ?? [];
+    if (cachedOpts.length > 0 && cachedCmds.length > 0) return;
+
+    this.warmingUpProviders.add(pid);
+    this.host.onStateChanged();
 
     try {
       const settings = this.host.getSettings();
       const cwd = settings.defaultWorkingDirectory || this.host.getVaultRootPath();
       const conn = await this.ensureConnection(pid, cwd);
-      const cachedOpts = this.configOptionsByProvider.get(pid) ?? [];
-      const cachedCmds = this.slashCommandsByProvider.get(pid) ?? [];
-      if (cachedOpts.length === 0 || cachedCmds.length === 0) {
-        const probe = await conn.createSession({ cwd });
-        const extracted = extractSessionConfigOptions(probe);
-        if (extracted.length > 0) {
-          this.updateProviderConfigCache(pid, extracted);
-        }
+      const probe = await conn.createSession({ cwd });
+      const extracted = extractSessionConfigOptions(probe);
+      if (extracted.length > 0) {
+        this.updateProviderConfigCache(pid, extracted);
+      } else {
+        await new Promise<void>((resolve) => {
+          delayTimeout(resolve, 300);
+        });
+      }
+      try {
         await conn.closeSession(probe.sessionId);
-        this.host.onStateChanged();
+      } catch {
+        // Provider may not implement session/close.
       }
     } catch (err) {
       this.diagnostics.log("warn", "WarmUp", `Background warm-up (${pid}) failed: ${String(err)}`);
+    } finally {
+      this.warmingUpProviders.delete(pid);
+      this.host.onStateChanged();
     }
   }
 
@@ -323,6 +340,9 @@ export class WorkspaceController {
     this.draftProviderId = this.host.getSettings().defaultProviderId ?? "antigravity";
     this.persistActiveConversationId(null);
     this.host.onStateChanged();
+    if ((this.configOptionsByProvider.get(this.draftProviderId) ?? []).length === 0) {
+      void this.warmUp(this.draftProviderId);
+    }
   }
 
   async selectConversation(conversationId: string): Promise<void> {
@@ -755,6 +775,9 @@ export class WorkspaceController {
 
     if (!conv) {
       this.host.onStateChanged();
+      if (configId === "model") {
+        void this.refreshDraftConfigOptionsForModel(pid, value);
+      }
       return;
     }
 
@@ -1014,7 +1037,10 @@ export class WorkspaceController {
     }
   }
 
-  private updateProviderConfigCache(providerId: string, options: AcpConfigOption[]): void {
+  private updateProviderConfigCache(
+    providerId: string,
+    options: Array<SessionConfigOption | AcpConfigOption>
+  ): void {
     const mapped: SessionConfigOption[] = options.map((c) => ({
       id: c.id,
       name: c.name,
@@ -1032,6 +1058,34 @@ export class WorkspaceController {
     void this.host.saveSettings?.(settings);
   }
 
+  private async refreshDraftConfigOptionsForModel(providerId: string, modelValue: string): Promise<void> {
+    try {
+      const settings = this.host.getSettings();
+      const cwd = settings.defaultWorkingDirectory || this.host.getVaultRootPath();
+      const conn = await this.ensureConnection(providerId, cwd);
+      const probe = await conn.createSession({ cwd });
+      try {
+        const updated = await conn.setConfigOption(probe.sessionId, "model", modelValue);
+        if (updated.length > 0) {
+          this.updateProviderConfigCache(providerId, updated);
+          this.host.onStateChanged();
+        }
+      } finally {
+        try {
+          await conn.closeSession(probe.sessionId);
+        } catch {
+          // Provider may not implement session/close.
+        }
+      }
+    } catch (err) {
+      this.diagnostics.log(
+        "warn",
+        "DraftConfigRefresh",
+        `Could not refresh config options for ${providerId}/${modelValue}: ${String(err)}`
+      );
+    }
+  }
+
   private handleAgentEvent(providerId: string, providerDisplayName: string, ev: MappedAgentEvent): void {
     if (ev.type === "available_commands") {
       this.slashCommandsByProvider.set(providerId, ev.commands);
@@ -1046,6 +1100,19 @@ export class WorkspaceController {
       if (mappedConvId) {
         this.slashCommandsByConv.set(mappedConvId, ev.commands);
       }
+      return;
+    }
+
+    if (ev.type === "config_options") {
+      if (this.initializingSessions.has(ev.sessionId)) {
+        return;
+      }
+      this.updateProviderConfigCache(providerId, ev.configOptions);
+      const mappedConvId = this.sessionToConvId.get(ev.sessionId);
+      if (mappedConvId) {
+        this.configOptionsByConv.set(mappedConvId, ev.configOptions);
+      }
+      this.host.onStateChanged();
       return;
     }
 
@@ -1121,15 +1188,6 @@ export class WorkspaceController {
       case "session_title": {
         conv.title = ev.title;
         void this.repository?.saveConversation(conv);
-        this.host.onStateChanged();
-        break;
-      }
-
-      case "config_options": {
-        if (this.initializingSessions.has(ev.sessionId)) {
-          return;
-        }
-        this.configOptionsByConv.set(convId, ev.configOptions);
         this.host.onStateChanged();
         break;
       }
