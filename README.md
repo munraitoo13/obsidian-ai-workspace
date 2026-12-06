@@ -4,8 +4,8 @@ AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to
 
 ## Scope and Platform Support
 
-- **Verified platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
-- **Experimental platforms:** Obsidian Desktop on macOS and Windows (build and unit tests verified in CI; hardware CLI verification pending).
+- **Verified platforms:** Obsidian Desktop on Linux and Windows (`isDesktopOnly: true`; Windows verified with `agy acp`).
+- **Experimental platform:** Obsidian Desktop on macOS (build and unit tests verified in CI; hardware CLI verification pending).
 - **Supported ACP providers (only locally detected providers appear in the composer):**
   - **Antigravity:** `agy acp`
   - **Claude Code:** `claude-agent-acp` (local binary or default `npx` fallback when `claude` is installed)
@@ -28,10 +28,16 @@ This plugin reuses your existing local CLI authentication. It does not call mode
 
 ## Installation
 
-1. Clone this repository or copy `main.js`, `manifest.json`, and `styles.css` into `<Vault>/.obsidian/plugins/ai-workspace/`.
-2. Build from source with `pnpm install && pnpm run build`.
+### From Obsidian Community Plugins
+1. Open **Settings** -> **Community plugins** -> **Browse** in Obsidian Desktop.
+2. Search for **AI Workspace**.
+3. Click **Install**, then click **Enable**.
+4. Click the bot ribbon icon or run the **Open workspace** command.
+
+### From Source
+1. Clone this repository into `<Vault>/.obsidian/plugins/ai-workspace/`.
+2. Run `pnpm install && pnpm run build`.
 3. Enable **AI Workspace** in Obsidian Community Plugins.
-4. Click the bot ribbon icon or run the **Open AI Workspace** command.
 
 ## Features
 
