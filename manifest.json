@@ -1,9 +1,9 @@
 {
-  "id": "obsidian-ai-workspace",
-  "name": "Obsidian AI Workspace",
+  "id": "ai-workspace",
+  "name": "AI Workspace",
   "version": "0.1.0",
   "minAppVersion": "1.5.0",
-  "description": "AI agent workspace inside Obsidian connected through the Agent Client Protocol (ACP).",
+  "description": "Connect local AI agents to your vault through the Agent Client Protocol (ACP) with live chat, tool approvals, and note rollback.",
   "author": "munraitoo13",
   "authorUrl": "https://github.com/munraitoo13",
   "isDesktopOnly": true

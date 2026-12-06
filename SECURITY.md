@@ -5,7 +5,7 @@
 - This plugin communicates only with local ACP agent processes over `stdio`.
 - It does not collect telemetry and does not connect to plugin-operated cloud services.
 - It does not store, copy, or extract provider credentials.
-- Temporary clipboard attachments live under `<Vault>/.obsidian/plugins/obsidian-ai-workspace/data/tmp-attachments/` and expire after the configured retention period (`7` days by default).
+- Temporary clipboard attachments live under `<Vault>/.obsidian/plugins/ai-workspace/data/tmp-attachments/` and expire after the configured retention period (`7` days by default).
 
 ## Reporting a Vulnerability
 

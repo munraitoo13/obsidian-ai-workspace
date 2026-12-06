@@ -9,7 +9,7 @@ import {
 import { ComposerComponent } from "./ComposerComponent";
 import { MessageRenderer } from "./MessageRenderer";
 
-export const VIEW_TYPE_CHAT_WORKSPACE = "obsidian-ai-workspace-chat";
+export const VIEW_TYPE_CHAT_WORKSPACE = "ai-workspace-chat";
 
 export interface ChatWorkspaceCallbacks {
   getActiveConversation: () => Conversation | null;

@@ -1,6 +1,6 @@
-# Obsidian AI Workspace
+# AI Workspace
 
-Obsidian AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to local AI agents through the Agent Client Protocol (ACP).
+AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to local AI agents through the Agent Client Protocol (ACP).
 
 ## Scope and Platform Support
 
@@ -19,9 +19,9 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 
 ## Installation
 
-1. Clone this repository or copy `main.js`, `manifest.json`, `styles.css`, and `sql-wasm.wasm` into `<Vault>/.obsidian/plugins/obsidian-ai-workspace/`.
+1. Clone this repository or copy `main.js`, `manifest.json`, and `styles.css` into `<Vault>/.obsidian/plugins/ai-workspace/`.
 2. Build from source with `pnpm install && pnpm run build`.
-3. Enable **Obsidian AI Workspace** in Obsidian Community Plugins.
+3. Enable **AI Workspace** in Obsidian Community Plugins.
 4. Click the bot ribbon icon or run the **Open AI Workspace** command.
 
 ## Features
@@ -34,7 +34,7 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 - **Attachments:** Attach images or text files, or paste clipboard images.
 - **Modified notes tracking:** Track created, edited, and deleted Vault notes from both ACP file tools and active-turn Obsidian Vault events (catching shell commands such as `rm` or `mv`; manual edits made in Obsidian during an active turn also appear in that turn's list).
 - **Undo to this point:** Revert chat history and optionally revert Markdown note changes inside the Vault from pre-turn snapshots. Undo does not revert files outside the Vault, binary files, or external terminal side effects.
-- **Local persistence:** Store conversations and messages in `<Vault>/.obsidian/plugins/obsidian-ai-workspace/data/workspace.sqlite`.
+- **Local persistence:** Store conversations and messages in `<Vault>/.obsidian/plugins/ai-workspace/data/workspace.sqlite`.
 
 ## Security and Exclusion Caveats
 

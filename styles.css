@@ -110,7 +110,7 @@
 }
 
 /* Hide Obsidian's leaf view-header only on the chat workspace view */
-.workspace-leaf-content[data-type="obsidian-ai-workspace-chat"] > .view-header {
+.workspace-leaf-content[data-type="ai-workspace-chat"] > .view-header {
   display: none;
 }
 

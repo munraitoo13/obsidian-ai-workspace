@@ -47,7 +47,7 @@ export class AcpClient implements AgentConnection {
     const result = await this.transport.request<AcpInitializeResult>("initialize", {
       protocolVersion: 1,
       clientInfo: {
-        name: "obsidian-ai-workspace",
+        name: "ai-workspace",
         version: "0.1.0"
       },
       clientCapabilities: {}

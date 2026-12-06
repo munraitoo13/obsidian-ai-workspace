@@ -46,7 +46,7 @@ jobs:
         run: pnpm run build
 
       - name: Verify build artifacts
-        run: test -f main.js && test -f sql-wasm.wasm
+        run: test -f main.js && test -f manifest.json && test -f styles.css
 
       - name: Run test suite
         run: pnpm test

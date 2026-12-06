@@ -6,13 +6,15 @@ import path from "path";
 
 const prod = process.argv[2] === "production";
 
-function copySqlWasm() {
-  const src = path.resolve("node_modules/sql.js/dist/sql-wasm.wasm");
-  const dest = path.resolve("sql-wasm.wasm");
-  if (fs.existsSync(src)) {
-    fs.copyFileSync(src, dest);
+function loadSqlWasmBase64() {
+  const wasmPath = path.resolve("node_modules/sql.js/dist/sql-wasm.wasm");
+  if (!fs.existsSync(wasmPath)) {
+    throw new Error(`Missing sql-wasm.wasm at ${wasmPath}`);
   }
+  return fs.readFileSync(wasmPath).toString("base64");
 }
+
+const sqlWasmBase64 = loadSqlWasmBase64();
 
 const context = await esbuild.context({
   entryPoints: ["src/main.ts"],
@@ -33,6 +35,9 @@ const context = await esbuild.context({
     "@lezer/lr",
     ...builtins
   ],
+  define: {
+    __SQL_WASM_BASE64__: JSON.stringify(sqlWasmBase64)
+  },
   format: "cjs",
   platform: "node",
   target: "es2022",
@@ -42,8 +47,6 @@ const context = await esbuild.context({
   outfile: "main.js",
   minify: prod
 });
-
-copySqlWasm();
 
 if (prod) {
   await context.rebuild();

@@ -2,7 +2,7 @@ import { ItemView, Menu, WorkspaceLeaf, setIcon } from "obsidian";
 import { Conversation } from "../types/domain";
 import { ConfirmModal } from "./ConfirmModal";
 
-export const VIEW_TYPE_AGENT_SIDEBAR = "obsidian-ai-workspace-sidebar";
+export const VIEW_TYPE_AGENT_SIDEBAR = "ai-workspace-sidebar";
 
 export interface SidebarCallbacks {
   getConversations: () => Conversation[];

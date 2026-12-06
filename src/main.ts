@@ -243,7 +243,6 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.addCommand({
       id: "new-ai-conversation",
       name: "New AI conversation",
-      hotkeys: [{ modifiers: ["Mod", "Shift"], key: "N" }],
       callback: () => {
         const activeLeaf = this.app.workspace.getMostRecentLeaf();
         if (activeLeaf && activeLeaf.view.getViewType() === "empty") {
@@ -386,7 +385,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
         textNodes[0].textContent = "New conversation";
       }
       if (textNodes[1]) {
-        textNodes[1].textContent = "Ctrl + Shift + N";
+        textNodes[1].textContent = "";
       }
 
       firstAction.insertAdjacentElement("afterend", btn);

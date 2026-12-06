@@ -4,15 +4,17 @@ import initSqlJs, { Database as SqlJsDatabase, SqlJsStatic } from "sql.js";
 import { DiagnosticsService } from "../services/DiagnosticsService";
 import { runMigrations } from "./migrations";
 
+declare const __SQL_WASM_BASE64__: string | undefined;
+
 export class WorkspaceDatabase {
   private readonly dbFilePath: string;
-  private readonly wasmFilePath: string;
+  private readonly wasmFilePath: string | null;
   private readonly diagnostics: DiagnosticsService;
   private sql: SqlJsStatic | null = null;
   private db: SqlJsDatabase | null = null;
   private flushQueue: Promise<void> = Promise.resolve();
 
-  constructor(dbFilePath: string, wasmFilePath: string, diagnostics: DiagnosticsService) {
+  constructor(dbFilePath: string, wasmFilePath: string | null, diagnostics: DiagnosticsService) {
     this.dbFilePath = dbFilePath;
     this.wasmFilePath = wasmFilePath;
     this.diagnostics = diagnostics;
@@ -20,11 +22,15 @@ export class WorkspaceDatabase {
 
   async open(): Promise<void> {
     await fs.promises.mkdir(path.dirname(this.dbFilePath), { recursive: true });
-    const wasmBinary = await fs.promises.readFile(this.wasmFilePath);
-    const arrayBuf = wasmBinary.buffer.slice(
-      wasmBinary.byteOffset,
-      wasmBinary.byteOffset + wasmBinary.byteLength
-    );
+    let wasmBinary: Buffer;
+    if (typeof __SQL_WASM_BASE64__ === "string" && __SQL_WASM_BASE64__.length > 0) {
+      wasmBinary = Buffer.from(__SQL_WASM_BASE64__, "base64");
+    } else if (this.wasmFilePath) {
+      wasmBinary = await fs.promises.readFile(this.wasmFilePath);
+    } else {
+      throw new Error("Missing sql.js WASM binary.");
+    }
+    const arrayBuf = new Uint8Array(wasmBinary).buffer;
     this.sql = await initSqlJs({ wasmBinary: arrayBuf });
 
     if (fs.existsSync(this.dbFilePath)) {
