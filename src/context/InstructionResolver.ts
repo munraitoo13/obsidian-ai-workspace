@@ -44,7 +44,7 @@ export class InstructionResolver {
 
     for (let i = 0; i < dirChain.length; i++) {
       const dir = dirChain[i]!;
-      const relDir = path.relative(resolvedVault, dir);
+      const relDir = path.relative(resolvedVault, dir).split(path.sep).join("/");
       if (relDir && exclusionMatcher.isExcluded(relDir)) {
         continue;
       }
