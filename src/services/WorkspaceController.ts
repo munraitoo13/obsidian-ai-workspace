@@ -1,5 +1,5 @@
 import { Notice } from "obsidian";
-import { MappedAgentEvent } from "../acp/EventMapper";
+import { computeLineDiffStats, MappedAgentEvent } from "../acp/EventMapper";
 import { ProcessManager } from "../acp/ProcessManager";
 import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
 import { computeRollbackPlan } from "../context/VaultRollback";
@@ -665,6 +665,7 @@ export class WorkspaceController {
       this.preTurnContentsByConv.delete(conv.id);
       await this.repository?.saveConversation(conv);
       await this.repository?.saveMessage(assistantMsg);
+      this.host.onMessageUpdated(conv.id, assistantMsg);
       this.host.onStateChanged();
     } catch (err) {
       const msg = String(err);
@@ -676,6 +677,7 @@ export class WorkspaceController {
       this.preTurnContentsByConv.delete(conv.id);
       await this.repository?.saveConversation(conv);
       await this.repository?.saveMessage(assistantMsg);
+      this.host.onMessageUpdated(conv.id, assistantMsg);
       this.host.onStateChanged();
     }
   }
@@ -805,7 +807,9 @@ export class WorkspaceController {
     }
   }
 
-  recordVaultMutation(mutation: VaultMutationRecord): void {
+  recordVaultMutation(
+    mutation: VaultMutationRecord & { currentContent?: string }
+  ): void {
     const isActiveTurn = (c: Conversation): boolean =>
       c.status === "connecting" ||
       c.status === "thinking" ||
@@ -824,9 +828,31 @@ export class WorkspaceController {
     const lastAssistant = [...msgs].reverse().find((m) => m.role === "assistant");
     if (!lastAssistant) return;
 
+    const { currentContent, ...storedMutation } = mutation;
+    this.captureSnapshotForVaultPath(targetConv.id, lastAssistant, storedMutation.vaultPath);
+
+    if (storedMutation.addedLines === undefined && storedMutation.removedLines === undefined) {
+      const preSnap = lastAssistant.vaultSnapshots?.find(
+        (s) => s.vaultPath === storedMutation.vaultPath
+      );
+      const preText = preSnap?.existedBefore ? (preSnap.previousContent ?? "") : "";
+      if (storedMutation.action === "created" && currentContent !== undefined) {
+        const stats = computeLineDiffStats("", currentContent);
+        storedMutation.addedLines = stats.addedLines;
+        storedMutation.removedLines = 0;
+      } else if (storedMutation.action === "edited" && currentContent !== undefined) {
+        const stats = computeLineDiffStats(preText, currentContent);
+        storedMutation.addedLines = stats.addedLines;
+        storedMutation.removedLines = stats.removedLines;
+      } else if (storedMutation.action === "deleted" && preSnap?.existedBefore && preSnap.previousContent !== undefined) {
+        const stats = computeLineDiffStats(preSnap.previousContent, "");
+        storedMutation.addedLines = 0;
+        storedMutation.removedLines = stats.removedLines;
+      }
+    }
+
     lastAssistant.vaultMutations = lastAssistant.vaultMutations ?? [];
-    lastAssistant.vaultMutations.push(mutation);
-    this.captureSnapshotForVaultPath(targetConv.id, lastAssistant, mutation.vaultPath);
+    lastAssistant.vaultMutations.push(storedMutation);
     this.host.onMessageUpdated(targetConv.id, lastAssistant);
   }
 

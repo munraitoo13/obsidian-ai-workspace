@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { computeLineDiffStats, mapPermissionRequest, mapSessionUpdate } from "../src/acp/EventMapper";
+import {
+  computeLineDiffStats,
+  computeStatsFromRawInput,
+  mapPermissionRequest,
+  mapSessionUpdate
+} from "../src/acp/EventMapper";
 import { sanitizeLogMessage } from "../src/services/DiagnosticsService";
 
 describe("EventMapper", () => {
@@ -93,6 +98,17 @@ describe("EventMapper", () => {
       expect(mapped.options).toHaveLength(2);
       expect(mapped.options[0]?.optionId).toBe("allow_once");
     }
+  });
+
+  it("computes line stats from OpenCode oldString/newString and Claude old_string/new_string", () => {
+    expect(computeStatsFromRawInput({ oldString: "a\nb", newString: "a\nc\nd" })).toEqual({
+      addedLines: 2,
+      removedLines: 1
+    });
+    expect(computeStatsFromRawInput({ old_string: "x", new_string: "x\ny" })).toEqual({
+      addedLines: 1,
+      removedLines: 0
+    });
   });
 });
 

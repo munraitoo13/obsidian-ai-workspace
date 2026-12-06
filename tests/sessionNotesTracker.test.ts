@@ -163,4 +163,48 @@ describe("SessionNotesTracker", () => {
       action: "deleted"
     });
   });
+
+  it("fills missing line counts from vaultMutations when a provider tool call reports zero lines", () => {
+    const vaultRoot = "/home/user/Vault";
+    const messages: ChatMessage[] = [
+      {
+        id: "m1",
+        conversationId: "c1",
+        role: "assistant",
+        text: "Created a note.",
+        createdAt: 1000,
+        sequence: 1,
+        toolCalls: [
+          {
+            id: "t-opencode-write",
+            title: "write",
+            kind: "edit",
+            status: "completed",
+            locations: ["/home/user/Vault/00. Inbox/OpenCode Note.md"]
+          }
+        ],
+        vaultMutations: [
+          {
+            vaultPath: "00. Inbox/OpenCode Note.md",
+            action: "created",
+            addedLines: 6,
+            removedLines: 0,
+            timestamp: 1050
+          }
+        ]
+      }
+    ];
+
+    const notes = extractModifiedVaultNotes(messages, vaultRoot, ".obsidian");
+    expect(notes).toEqual([
+      {
+        vaultPath: "00. Inbox/OpenCode Note.md",
+        action: "created",
+        diffText: undefined,
+        addedLines: 6,
+        removedLines: 0,
+        lastUpdatedAt: 1050
+      }
+    ]);
+  });
 });

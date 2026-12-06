@@ -132,6 +132,37 @@ describe("Multi-provider ACP support", () => {
     await controller.closeAll();
   });
 
+  it("emits onMessageUpdated immediately when a provider fails to start", async () => {
+    const diag = new DiagnosticsService();
+    const pm = new ProcessManager(diag);
+    const registry = new ProviderRegistry();
+    const updatedMessages: Array<{ id: string; errorText?: string }> = [];
+
+    registry.register({
+      id: "codex",
+      displayName: "Codex",
+      detect: async () => ({ available: false, reason: "missing" }),
+      start: async () => {
+        throw new Error("Could not locate codex-acp.");
+      }
+    });
+
+    const controller = new WorkspaceController(registry, pm, diag, {
+      getSettings: () => ({ ...DEFAULT_SETTINGS }),
+      getVaultRootPath: () => "/tmp/vault",
+      buildPromptBlocks: async (text) => [{ type: "text", text }],
+      resolveSystemPromptAppend: async () => undefined,
+      onStateChanged: () => undefined,
+      onMessageUpdated: (_convId, msg) => {
+        updatedMessages.push({ id: msg.id, errorText: msg.errorText });
+      }
+    });
+
+    controller.setDraftProvider("codex");
+    await controller.sendMessage("hello", []);
+    expect(updatedMessages.some((m) => m.errorText?.includes("Could not locate codex-acp."))).toBe(true);
+  });
+
   it("initializes live opencode acp when installed", async () => {
     const diag = new DiagnosticsService();
     const pm = new ProcessManager(diag);

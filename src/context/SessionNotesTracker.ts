@@ -176,9 +176,26 @@ export function extractModifiedVaultNotes(
     if (msg.vaultMutations && msg.vaultMutations.length > 0) {
       for (const mut of msg.vaultMutations) {
         const vaultPath = normalizeVaultPath(mut.vaultPath, vaultRoot, configDir);
-        if (!vaultPath || msgToolPaths.has(vaultPath)) continue;
+        if (!vaultPath) continue;
 
         const existing = byPath.get(vaultPath);
+        if (msgToolPaths.has(vaultPath)) {
+          if (
+            existing &&
+            existing.addedLines === 0 &&
+            existing.removedLines === 0 &&
+            ((mut.addedLines ?? 0) > 0 || (mut.removedLines ?? 0) > 0)
+          ) {
+            if (mut.action === "created" && existing.action === "edited") {
+              existing.action = "created";
+            }
+            existing.addedLines = mut.addedLines ?? 0;
+            existing.removedLines = mut.removedLines ?? 0;
+            existing.lastUpdatedAt = Math.max(existing.lastUpdatedAt, mut.timestamp);
+          }
+          continue;
+        }
+
         if (!existing) {
           byPath.set(vaultPath, {
             vaultPath,

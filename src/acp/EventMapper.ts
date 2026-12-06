@@ -92,6 +92,19 @@ export function computeStatsFromRawInput(
     return { addedLines: stats.addedLines, removedLines: stats.removedLines };
   }
 
+  const oldPair =
+    typeof obj["oldString"] === "string" && typeof obj["newString"] === "string"
+      ? [obj["oldString"], obj["newString"]]
+      : typeof obj["old_string"] === "string" && typeof obj["new_string"] === "string"
+        ? [obj["old_string"], obj["new_string"]]
+        : typeof obj["oldText"] === "string" && typeof obj["newText"] === "string"
+          ? [obj["oldText"], obj["newText"]]
+          : null;
+  if (oldPair) {
+    const stats = computeLineDiffStats(oldPair[0]!, oldPair[1]!);
+    return { addedLines: stats.addedLines, removedLines: stats.removedLines };
+  }
+
   if (Array.isArray(obj["Edits"])) {
     let addedLines = 0;
     let removedLines = 0;

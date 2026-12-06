@@ -295,25 +295,46 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
       this.app.workspace.on("active-leaf-change", () => this.injectEmptyTabAction())
     );
     const configPrefix = `${this.app.vault.configDir}/`;
+    const recordWithContent = (file: TFile, action: "created" | "edited") => {
+      const ts = Date.now();
+      if (file.stat.size <= 256 * 1024) {
+        void this.app.vault
+          .cachedRead(file)
+          .then((currentContent) => {
+            this.controller.recordVaultMutation({
+              vaultPath: file.path,
+              action,
+              timestamp: ts,
+              currentContent
+            });
+          })
+          .catch(() => {
+            this.controller.recordVaultMutation({
+              vaultPath: file.path,
+              action,
+              timestamp: ts
+            });
+          });
+      } else {
+        this.controller.recordVaultMutation({
+          vaultPath: file.path,
+          action,
+          timestamp: ts
+        });
+      }
+    };
+
     this.registerEvent(
       this.app.vault.on("create", (file) => {
         if (file instanceof TFile && !file.path.startsWith(configPrefix)) {
-          this.controller.recordVaultMutation({
-            vaultPath: file.path,
-            action: "created",
-            timestamp: Date.now()
-          });
+          recordWithContent(file, "created");
         }
       })
     );
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
         if (file instanceof TFile && !file.path.startsWith(configPrefix)) {
-          this.controller.recordVaultMutation({
-            vaultPath: file.path,
-            action: "edited",
-            timestamp: Date.now()
-          });
+          recordWithContent(file, "edited");
         }
       })
     );
@@ -339,11 +360,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             });
           }
           if (!file.path.startsWith(configPrefix)) {
-            this.controller.recordVaultMutation({
-              vaultPath: file.path,
-              action: "created",
-              timestamp: Date.now()
-            });
+            recordWithContent(file, "created");
           }
         }
       })
