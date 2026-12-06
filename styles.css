@@ -662,7 +662,13 @@
 
 /* Composer inline pickers & quiet muted background tool activity */
 .oaiw-composer-tools-left {
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  min-width: 0;
+}
+
+.oaiw-composer-tools-right {
+  flex-shrink: 0;
 }
 
 .oaiw-composer-pickers {
@@ -670,7 +676,8 @@
   align-items: center;
   gap: 2px;
   margin-left: 2px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .oaiw-composer-box button.oaiw-picker-btn,
@@ -1328,6 +1335,8 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .oaiw-composer-box button.oaiw-compact-menu-btn {
@@ -1339,15 +1348,13 @@
   justify-content: center;
 }
 
-@container composer (max-width: 440px) {
-  .oaiw-composer-full-left,
-  .oaiw-composer-box button.oaiw-composer-mode-picker {
-    display: none;
-  }
+.oaiw-composer-toolbar.is-compact .oaiw-composer-full-left,
+.oaiw-composer-toolbar.is-compact button.oaiw-composer-mode-picker {
+  display: none;
+}
 
-  .oaiw-composer-box button.oaiw-compact-menu-btn {
-    display: inline-flex;
-  }
+.oaiw-composer-toolbar.is-compact button.oaiw-compact-menu-btn {
+  display: inline-flex;
 }
 
 .menu.oaiw-compact-menu {

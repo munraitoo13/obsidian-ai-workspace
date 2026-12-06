@@ -30,6 +30,7 @@ export class ComposerComponent {
     btn: HTMLElement;
     cleanup: () => void;
   } | null = null;
+  private toolbarObserver: ResizeObserver | null = null;
   private sendOnEnter = true;
 
   constructor(callbacks: ComposerCallbacks, sendOnEnter = true) {
@@ -38,6 +39,8 @@ export class ComposerComponent {
   }
 
   closeMenus(): void {
+    this.toolbarObserver?.disconnect();
+    this.toolbarObserver = null;
     this.closeCompactPopover();
     if (this.openMenu) {
       this.openMenu.menu.hide();
@@ -46,6 +49,8 @@ export class ComposerComponent {
   }
 
   render(container: HTMLElement, isRunning: boolean): void {
+    this.toolbarObserver?.disconnect();
+    this.toolbarObserver = null;
     this.closeCompactPopover();
     const previousText = this.textareaEl?.value ?? "";
     container.empty();
@@ -247,6 +252,24 @@ export class ComposerComponent {
         }
       }
     });
+
+    let requiredWidth = 0;
+    const syncCompactMode = () => {
+      if (toolbar.clientWidth <= 0) return;
+      if (requiredWidth === 0) {
+        const wasCompact = toolbar.hasClass("is-compact");
+        if (wasCompact) toolbar.removeClass("is-compact");
+        requiredWidth = fullLeft.scrollWidth + rightTools.scrollWidth + 20;
+        if (wasCompact) toolbar.addClass("is-compact");
+      }
+      toolbar.toggleClass("is-compact", toolbar.clientWidth < requiredWidth);
+    };
+
+    window.requestAnimationFrame(() => syncCompactMode());
+    if (typeof ResizeObserver !== "undefined") {
+      this.toolbarObserver = new ResizeObserver(() => syncCompactMode());
+      this.toolbarObserver.observe(toolbar);
+    }
   }
 
   setText(text: string): void {
