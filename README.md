@@ -4,14 +4,15 @@ AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to
 
 ## Scope and Platform Support
 
-- **Supported platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
+- **Verified platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
+- **Experimental platforms:** Obsidian Desktop on macOS and Windows (build and unit tests verified in CI; hardware `agy acp` verification pending).
 - **Supported MVP provider:** Google Antigravity CLI (`agy acp`).
 - **Unsupported platforms:** Mobile applications and cloud sync are out of scope.
 - **Future providers:** OpenCode (`opencode acp`), Codex (`codex-acp`), and compliant ACP adapters remain modular future targets.
 
 ## Prerequisites
 
-1. Install Obsidian Desktop `1.5.0` or newer on Linux.
+1. Install Obsidian Desktop `1.13.0` or newer on Linux, macOS, or Windows.
 2. Install Google Antigravity CLI (`agy`).
 3. Sign in once with `agy` or `agy acp --login`.
 
@@ -45,7 +46,7 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 
 ## Troubleshooting
 
-- **Executable not found:** Set the absolute path from `which agy` in plugin Settings.
+- **Executable not found:** Set the absolute path from `which agy` (Linux or macOS) or `where agy` (Windows) in plugin Settings.
 - **Authentication error:** Run `agy acp --login` in a terminal, then test the connection in Settings.
 - **Session resume notice:** If Antigravity cannot resume an old session ID, the plugin preserves your local transcript and starts a new session on your next prompt.
 - **Orphan processes:** The plugin terminates child `agy acp` processes gracefully on unload.

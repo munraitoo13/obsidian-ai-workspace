@@ -3,11 +3,17 @@ import path from "path";
 
 export class ExclusionMatcher {
   private readonly patterns: string[];
+  private readonly caseInsensitive: boolean;
 
-  constructor(patterns: string[]) {
+  constructor(
+    patterns: string[],
+    caseInsensitive = process.platform === "win32" || process.platform === "darwin"
+  ) {
+    this.caseInsensitive = caseInsensitive;
     this.patterns = patterns
-      .map((p) => p.trim().replace(/^\/+/, "").replace(/\/+$/, ""))
-      .filter((p) => p.length > 0 && !p.startsWith("#"));
+      .map((p) => p.trim().replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, ""))
+      .filter((p) => p.length > 0 && !p.startsWith("#"))
+      .map((p) => (this.caseInsensitive ? p.toLowerCase() : p));
   }
 
   isExcluded(relativePath: string): boolean {
@@ -41,7 +47,8 @@ export class ExclusionMatcher {
   }
 
   private normalize(relPath: string): string {
-    return relPath.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+    const clean = relPath.replace(/\\/g, "/").replace(/^\/+/, "").replace(/\/+$/, "");
+    return this.caseInsensitive ? clean.toLowerCase() : clean;
   }
 
   private matchesPattern(normalized: string, segments: string[], pattern: string): boolean {

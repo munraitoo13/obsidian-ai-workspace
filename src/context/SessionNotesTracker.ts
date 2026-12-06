@@ -50,6 +50,10 @@ function classifyToolMutation(tool: ToolCallItem): NoteMutationAction | null {
   return null;
 }
 
+function normalizeWindowsDrive(value: string): string {
+  return value.replace(/^([a-z]):([\\/])/, (_, drive: string, sep: string) => `${drive.toUpperCase()}:${sep}`);
+}
+
 function normalizeVaultPath(
   rawPath: string,
   vaultRoot: string,
@@ -58,10 +62,10 @@ function normalizeVaultPath(
   const trimmed = rawPath.trim();
   if (!trimmed) return null;
 
-  const resolvedRoot = path.resolve(vaultRoot);
-  const resolvedCandidate = path.isAbsolute(trimmed)
-    ? path.resolve(trimmed)
-    : path.resolve(resolvedRoot, trimmed);
+  const resolvedRoot = normalizeWindowsDrive(path.resolve(vaultRoot));
+  const resolvedCandidate = normalizeWindowsDrive(
+    path.isAbsolute(trimmed) ? path.resolve(trimmed) : path.resolve(resolvedRoot, trimmed)
+  );
   const rel = path.relative(resolvedRoot, resolvedCandidate);
 
   if (!rel || rel === "." || rel.startsWith("..") || path.isAbsolute(rel)) {
@@ -70,11 +74,13 @@ function normalizeVaultPath(
 
   const posix = rel.split(path.sep).join("/");
   const normalizedConfigDir = configDir.replace(/^\/+|\/+$/g, "");
-  if (
-    normalizedConfigDir &&
-    (posix === normalizedConfigDir || posix.startsWith(`${normalizedConfigDir}/`))
-  ) {
-    return null;
+  if (normalizedConfigDir) {
+    const caseInsensitive = process.platform === "win32" || process.platform === "darwin";
+    const left = caseInsensitive ? posix.toLowerCase() : posix;
+    const right = caseInsensitive ? normalizedConfigDir.toLowerCase() : normalizedConfigDir;
+    if (left === right || left.startsWith(`${right}/`)) {
+      return null;
+    }
   }
 
   return posix;

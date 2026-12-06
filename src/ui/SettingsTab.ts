@@ -76,11 +76,16 @@ export class WorkspaceSettingsTab extends PluginSettingTab {
         items: [
           {
             name: "Antigravity executable path",
-            desc: "Leave blank to auto-detect agy in PATH, /usr/bin/agy, or ~/.local/bin/agy.",
+            desc: "Leave blank to auto-detect agy in PATH or standard install locations.",
             control: {
               type: "text",
               key: "antigravityPath",
-              placeholder: "/usr/bin/agy"
+              placeholder:
+                process.platform === "win32"
+                  ? "C:\\Users\\...\\agy.cmd"
+                  : process.platform === "darwin"
+                    ? "/opt/homebrew/bin/agy"
+                    : "/usr/bin/agy"
             }
           },
           {

@@ -20,7 +20,11 @@ concurrency:
 
 jobs:
   verify:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -46,7 +50,7 @@ jobs:
         run: pnpm run build
 
       - name: Verify build artifacts
-        run: test -f main.js && test -f manifest.json && test -f styles.css
+        run: node -e "const fs = require('fs'); for (const file of ['main.js', 'manifest.json', 'styles.css']) { if (!fs.existsSync(file)) process.exit(1); }"
 
       - name: Run test suite
         run: pnpm test

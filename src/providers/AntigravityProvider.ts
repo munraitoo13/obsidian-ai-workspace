@@ -20,7 +20,7 @@ export class AntigravityProvider implements AgentProvider {
     if (!executablePath) {
       return {
         available: false,
-        reason: "Could not locate agy executable in PATH, /usr/bin/agy, or ~/.local/bin/agy."
+        reason: "Could not locate agy executable in PATH or standard Linux, macOS, and Windows install locations."
       };
     }
 

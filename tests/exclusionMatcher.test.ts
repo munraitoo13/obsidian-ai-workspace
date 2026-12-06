@@ -23,7 +23,14 @@ describe("ExclusionMatcher", () => {
     expect(matcher.isExcluded("01. Projects/Plan.md")).toBe(false);
   });
 
-  it("blocks symlinks pointing outside the vault root", async () => {
+  it("matches exclusions case-insensitively when enabled", () => {
+    const matcher = new ExclusionMatcher(["02. Areas/Personal", "*.SECRET"], true);
+    expect(matcher.isExcluded("02. areas/personal/notes.md")).toBe(true);
+    expect(matcher.isExcluded("Keys.secret")).toBe(true);
+    expect(matcher.isExcluded("01. Projects/Plan.md")).toBe(false);
+  });
+
+  it("blocks paths and symlinks pointing outside the vault root", async () => {
     const root = await fs.promises.mkdtemp(path.join(os.tmpdir(), "oaiw-vault-"));
     const outside = await fs.promises.mkdtemp(path.join(os.tmpdir(), "oaiw-out-"));
     tempDirs.push(root, outside);
@@ -34,10 +41,18 @@ describe("ExclusionMatcher", () => {
 
     await fs.promises.writeFile(insideFile, "ok");
     await fs.promises.writeFile(outsideFile, "secret");
-    await fs.promises.symlink(outsideFile, linkPath);
 
     const matcher = new ExclusionMatcher([]);
     expect(matcher.isSafePathInsideRoot(root, insideFile)).toBe(true);
-    expect(matcher.isSafePathInsideRoot(root, linkPath)).toBe(false);
+    expect(matcher.isSafePathInsideRoot(root, outsideFile)).toBe(false);
+
+    try {
+      await fs.promises.symlink(outsideFile, linkPath);
+      expect(matcher.isSafePathInsideRoot(root, linkPath)).toBe(false);
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== "EPERM") {
+        throw err;
+      }
+    }
   });
 });
