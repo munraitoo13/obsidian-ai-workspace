@@ -1354,6 +1354,7 @@
   gap: 6px;
   flex-wrap: nowrap;
   white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .oaiw-composer-box button.oaiw-compact-menu-btn {
