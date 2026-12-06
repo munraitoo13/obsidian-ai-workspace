@@ -655,8 +655,9 @@
 }
 
 .oaiw-hidden-file-input,
-.is-hidden {
-  display: none !important;
+.oaiw-composer-box .is-hidden,
+.oaiw-touched-notes-wrap.is-hidden {
+  display: none;
 }
 
 /* Composer inline pickers & quiet muted background tool activity */

@@ -212,9 +212,10 @@ export class MessageRenderer {
         attr: { "aria-label": "Copy message" }
       });
       setIcon(copyBtn, "copy");
-      copyBtn.addEventListener("click", async () => {
-        await navigator.clipboard.writeText(msg.text);
-        new Notice("Message copied to clipboard.");
+      copyBtn.addEventListener("click", () => {
+        void navigator.clipboard.writeText(msg.text).then(() => {
+          new Notice("Message copied to clipboard.");
+        });
       });
     }
 
@@ -250,9 +251,10 @@ export class MessageRenderer {
       attr: { "aria-label": "Copy message" }
     });
     setIcon(copyBtn, "copy");
-    copyBtn.addEventListener("click", async () => {
-      await navigator.clipboard.writeText(msg.text);
-      new Notice("Message copied to clipboard.");
+    copyBtn.addEventListener("click", () => {
+      void navigator.clipboard.writeText(msg.text).then(() => {
+        new Notice("Message copied to clipboard.");
+      });
     });
 
     if (this.callbacks.onForkMessage) {
@@ -267,7 +269,11 @@ export class MessageRenderer {
       });
     }
 
-    const touched = extractModifiedVaultNotes([msg], this.callbacks.getVaultRootPath());
+    const touched = extractModifiedVaultNotes(
+      [msg],
+      this.callbacks.getVaultRootPath(),
+      this.app.vault.configDir
+    );
     if (touched.length > 0) {
       const summary = summarizeTouchedNotes(touched);
       const diffBtn = actions.createEl("button", {
@@ -462,11 +468,12 @@ export class MessageRenderer {
         cls: "oaiw-code-copy-btn",
         text: "Copy"
       });
-      btn.addEventListener("click", async () => {
+      btn.addEventListener("click", () => {
         const code = pre.querySelector("code")?.textContent ?? pre.textContent ?? "";
-        await navigator.clipboard.writeText(code);
-        btn.setText("Copied");
-        setTimeout(() => btn.setText("Copy"), 1500);
+        void navigator.clipboard.writeText(code).then(() => {
+          btn.setText("Copied");
+          window.setTimeout(() => btn.setText("Copy"), 1500);
+        });
       });
     });
   }

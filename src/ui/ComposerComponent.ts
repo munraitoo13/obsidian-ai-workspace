@@ -68,13 +68,16 @@ export class ComposerComponent {
       cls: "oaiw-hidden-file-input",
       attr: { multiple: "true" }
     });
-    fileInput.addEventListener("change", async () => {
+    fileInput.addEventListener("change", () => {
       if (fileInput.files && fileInput.files.length > 0) {
-        const added = await this.callbacks.onAttachFiles(fileInput.files);
-        this.attachments.push(...added);
-        this.renderChips();
-        this.updateSendButtonVisibility();
-        fileInput.value = "";
+        const files = fileInput.files;
+        void (async () => {
+          const added = await this.callbacks.onAttachFiles(files);
+          this.attachments.push(...added);
+          this.renderChips();
+          this.updateSendButtonVisibility();
+          fileInput.value = "";
+        })();
       }
     });
 
@@ -161,10 +164,12 @@ export class ComposerComponent {
     }
 
     textarea.addEventListener("input", () => {
-      textarea.style.height = "auto";
+      textarea.setCssStyles({ height: "auto" });
       const nextHeight = Math.max(44, Math.min(textarea.scrollHeight, 220));
-      textarea.style.height = `${nextHeight}px`;
-      textarea.style.overflowY = textarea.scrollHeight > 220 ? "auto" : "hidden";
+      textarea.setCssStyles({
+        height: `${nextHeight}px`,
+        overflowY: textarea.scrollHeight > 220 ? "auto" : "hidden"
+      });
       this.updateSendButtonVisibility();
     });
 
@@ -194,7 +199,7 @@ export class ComposerComponent {
       }
     });
 
-    textarea.addEventListener("paste", async (event) => {
+    textarea.addEventListener("paste", (event) => {
       const items = event.clipboardData?.items;
       if (!items) return;
       for (const item of Array.from(items)) {
@@ -202,12 +207,14 @@ export class ComposerComponent {
           const file = item.getAsFile();
           if (file) {
             event.preventDefault();
-            const att = await this.callbacks.onPasteImage(file);
-            if (att) {
-              this.attachments.push(att);
-              this.renderChips();
-              this.updateSendButtonVisibility();
-            }
+            void (async () => {
+              const att = await this.callbacks.onPasteImage(file);
+              if (att) {
+                this.attachments.push(att);
+                this.renderChips();
+                this.updateSendButtonVisibility();
+              }
+            })();
           }
         }
       }
@@ -217,10 +224,12 @@ export class ComposerComponent {
   setText(text: string): void {
     if (!this.textareaEl) return;
     this.textareaEl.value = text;
-    this.textareaEl.style.height = "auto";
+    this.textareaEl.setCssStyles({ height: "auto" });
     const nextHeight = Math.max(44, Math.min(this.textareaEl.scrollHeight, 220));
-    this.textareaEl.style.height = `${nextHeight}px`;
-    this.textareaEl.style.overflowY = this.textareaEl.scrollHeight > 220 ? "auto" : "hidden";
+    this.textareaEl.setCssStyles({
+      height: `${nextHeight}px`,
+      overflowY: this.textareaEl.scrollHeight > 220 ? "auto" : "hidden"
+    });
     this.updateSendButtonVisibility();
     this.textareaEl.focus();
   }
@@ -317,8 +326,7 @@ export class ComposerComponent {
             Math.max(8, triggerRect.top - 4),
             Math.max(8, window.innerHeight - subRect.height - 8)
           );
-          submenu.style.left = `${left}px`;
-          submenu.style.top = `${top}px`;
+          submenu.setCssStyles({ left: `${left}px`, top: `${top}px` });
 
           activeSubmenu = submenu;
         };
@@ -341,8 +349,7 @@ export class ComposerComponent {
       Math.max(8, btnRect.left),
       Math.max(8, window.innerWidth - rootRect.width - 8)
     );
-    root.style.top = `${top}px`;
-    root.style.left = `${left}px`;
+    root.setCssStyles({ top: `${top}px`, left: `${left}px` });
 
     const onPointerDown = (event: PointerEvent) => {
       const target = event.target as Node | null;
@@ -441,14 +448,15 @@ export class ComposerComponent {
     const menuEl = (menu as unknown as { dom?: HTMLElement }).dom;
     if (menuEl) {
       const menuRect = menuEl.getBoundingClientRect();
-      if (rect.bottom + 6 + menuRect.height > window.innerHeight - 8) {
-        menuEl.style.top = `${Math.max(8, rect.top - menuRect.height - 6)}px`;
-      } else {
-        menuEl.style.top = `${rect.bottom + 6}px`;
-      }
+      const top =
+        rect.bottom + 6 + menuRect.height > window.innerHeight - 8
+          ? `${Math.max(8, rect.top - menuRect.height - 6)}px`
+          : `${rect.bottom + 6}px`;
+      const styles: Partial<CSSStyleDeclaration> = { top };
       if (rect.left + menuRect.width > window.innerWidth - 8) {
-        menuEl.style.left = `${Math.max(8, rect.right - menuRect.width)}px`;
+        styles.left = `${Math.max(8, rect.right - menuRect.width)}px`;
       }
+      menuEl.setCssStyles(styles);
     }
   }
 
@@ -520,7 +528,7 @@ export class ComposerComponent {
     if (!text && this.attachments.length === 0) return;
     const toSend = [...this.attachments];
     this.textareaEl.value = "";
-    this.textareaEl.style.height = "auto";
+    this.textareaEl.setCssStyles({ height: "auto" });
     this.attachments = [];
     this.renderChips();
     this.updateSendButtonVisibility();

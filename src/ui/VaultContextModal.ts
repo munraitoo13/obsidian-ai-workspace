@@ -13,9 +13,10 @@ export class VaultContextModal extends FuzzySuggestModal<TAbstractFile> {
   }
 
   getItems(): TAbstractFile[] {
+    const configDir = this.app.vault.configDir;
     return this.app.vault
       .getAllLoadedFiles()
-      .filter((f) => f.path !== "/" && !f.path.startsWith(".obsidian") && !this.matcher.isExcluded(f.path))
+      .filter((f) => f.path !== "/" && !f.path.startsWith(configDir) && !this.matcher.isExcluded(f.path))
       .sort((a, b) => {
         if (a instanceof TFile && !(b instanceof TFile)) return -1;
         if (!(a instanceof TFile) && b instanceof TFile) return 1;

@@ -1,5 +1,6 @@
 import { App, Plugin, PluginSettingTab, Setting } from "obsidian";
 import { AutonomyMode, PluginSettings } from "../types/domain";
+import { ConfirmModal } from "./ConfirmModal";
 import { ExcludedFoldersModal } from "./ExcludedFoldersModal";
 
 export interface SettingsHost {
@@ -25,7 +26,7 @@ export class WorkspaceSettingsTab extends PluginSettingTab {
     const { containerEl } = this;
     containerEl.empty();
 
-    containerEl.createEl("h2", { text: "Obsidian AI Workspace" });
+    new Setting(containerEl).setName("AI Workspace").setHeading();
 
     new Setting(containerEl)
       .setName("Autonomy preference")
@@ -43,7 +44,7 @@ export class WorkspaceSettingsTab extends PluginSettingTab {
           })
       );
 
-    containerEl.createEl("h3", { text: "Antigravity (ACP)" });
+    new Setting(containerEl).setName("Antigravity (ACP)").setHeading();
 
     new Setting(containerEl)
       .setName("Antigravity executable path")
@@ -72,7 +73,7 @@ export class WorkspaceSettingsTab extends PluginSettingTab {
       })
     );
 
-    containerEl.createEl("h3", { text: "Context and exclusions" });
+    new Setting(containerEl).setName("Context and exclusions").setHeading();
 
     new Setting(containerEl)
       .setName("Excluded vault folders")
@@ -104,34 +105,43 @@ export class WorkspaceSettingsTab extends PluginSettingTab {
         area.inputEl.rows = 4;
       });
 
-    containerEl.createEl("h3", { text: "Storage" });
+    new Setting(containerEl).setName("Storage").setHeading();
 
     new Setting(containerEl)
       .setName("Database location")
       .setDesc(this.host.getDatabasePath())
       .addButton((btn) =>
-        btn.setButtonText("Export backup").onClick(async () => {
-          const dest = await this.host.exportDatabaseBackup();
-          btn.setButtonText(`Saved`);
-          setTimeout(() => btn.setButtonText("Export backup"), 2000);
-          if (dest) {
-            new Setting(containerEl).setDesc(`Backup written to ${dest}`);
-          }
+        btn.setButtonText("Export backup").onClick(() => {
+          void (async () => {
+            const dest = await this.host.exportDatabaseBackup();
+            btn.setButtonText("Saved");
+            window.setTimeout(() => btn.setButtonText("Export backup"), 2000);
+            if (dest) {
+              new Setting(containerEl).setDesc(`Backup written to ${dest}`);
+            }
+          })();
         })
       )
       .addButton((btn) =>
         btn
           .setButtonText("Clear all data")
           .setWarning()
-          .onClick(async () => {
-            if (window.confirm("Delete all stored conversations and messages?")) {
-              await this.host.clearAllData();
-              this.display();
-            }
+          .onClick(() => {
+            new ConfirmModal(this.app, {
+              title: "Clear all data?",
+              message: "Delete all stored conversations and messages from the local database?",
+              confirmLabel: "Clear all",
+              onConfirm: () => {
+                void (async () => {
+                  await this.host.clearAllData();
+                  this.display();
+                })();
+              }
+            }).open();
           })
       );
 
-    containerEl.createEl("h3", { text: "Diagnostics" });
+    new Setting(containerEl).setName("Diagnostics").setHeading();
 
     const diagPre = containerEl.createEl("pre", {
       cls: "oaiw-diagnostics-pre",

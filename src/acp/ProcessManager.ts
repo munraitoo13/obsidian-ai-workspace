@@ -95,7 +95,7 @@ export class ProcessManager {
           return;
         }
         await new Promise<void>((resolve) => {
-          const forceTimer = setTimeout(() => {
+          const forceTimer = globalThis.setTimeout(() => {
             if (child.exitCode === null) {
               try {
                 child.kill("SIGKILL");
@@ -108,7 +108,7 @@ export class ProcessManager {
           }, 2500);
 
           child.once("exit", () => {
-            clearTimeout(forceTimer);
+            globalThis.clearTimeout(forceTimer);
             this.activeProcesses.delete(managed);
             resolve();
           });
@@ -117,7 +117,7 @@ export class ProcessManager {
             child.stdin.end();
             child.kill("SIGTERM");
           } catch {
-            clearTimeout(forceTimer);
+            globalThis.clearTimeout(forceTimer);
             this.activeProcesses.delete(managed);
             resolve();
           }

@@ -32,8 +32,7 @@ export interface PluginSettings {
 
 export const DEFAULT_TECHNICAL_EXCLUSIONS: string[] = [
   ".git",
-  "node_modules",
-  ".obsidian/plugins/ai-workspace"
+  "node_modules"
 ];
 
 export const DEFAULT_SETTINGS: PluginSettings = {

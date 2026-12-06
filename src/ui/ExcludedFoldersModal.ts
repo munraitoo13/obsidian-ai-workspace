@@ -68,10 +68,11 @@ export class ExcludedFoldersModal extends Modal {
     const root = this.app.vault.getRoot();
     const result: string[] = [];
 
+    const configDir = this.app.vault.configDir;
     const walk = (folder: TFolder, depth: number): void => {
       if (depth > 3) return;
       for (const child of folder.children) {
-        if (child instanceof TFolder && !child.path.startsWith(".obsidian")) {
+        if (child instanceof TFolder && !child.path.startsWith(configDir)) {
           result.push(child.path);
           walk(child, depth + 1);
         }

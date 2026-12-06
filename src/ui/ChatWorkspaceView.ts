@@ -174,7 +174,7 @@ export class ChatWorkspaceView extends ItemView {
   async updateStreamingMessage(conversationId: string, message: ChatMessage): Promise<void> {
     if (this.renderedConvId !== conversationId || !this.messagesEl) return;
     const wasNearBottom = this.isNearBottom();
-    const target = this.messagesEl.querySelector(`[data-msg-id="${message.id}"]`) as HTMLElement | null;
+    const target = this.messagesEl.querySelector<HTMLElement>(`[data-msg-id="${message.id}"]`);
     if (target) {
       await this.renderer.updateMessageElement(target, message);
     } else {
@@ -190,7 +190,11 @@ export class ChatWorkspaceView extends ItemView {
     if (!this.touchedNotesEl) return;
     this.touchedNotesEl.empty();
 
-    const notes = extractModifiedVaultNotes(messages, this.callbacks.getVaultRootPath());
+    const notes = extractModifiedVaultNotes(
+      messages,
+      this.callbacks.getVaultRootPath(),
+      this.app.vault.configDir
+    );
     if (notes.length === 0) {
       this.touchedNotesEl.addClass("is-hidden");
       return;

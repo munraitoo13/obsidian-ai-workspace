@@ -64,7 +64,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
         buildPromptBlocks: (text, attachments) =>
           this.attachmentService.buildPromptBlocks(text, attachments),
         resolveSystemPromptAppend: async (cwd) => {
-          const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+          const matcher = new ExclusionMatcher(this.getEffectiveExclusions());
           const resolved = await this.instructionResolver.resolve({
             vaultRoot: this.getVaultRootPath(),
             workingDirectory: cwd,
@@ -82,10 +82,11 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           return resolved.systemPromptAppend;
         },
         capturePreTurnVaultState: async () => {
-          const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+          const matcher = new ExclusionMatcher(this.getEffectiveExclusions());
+          const configPrefix = `${this.app.vault.configDir}/`;
           const map = new Map<string, string>();
           for (const file of this.app.vault.getMarkdownFiles()) {
-            if (file.path.startsWith(".obsidian/") || matcher.isExcluded(file.path)) continue;
+            if (file.path.startsWith(configPrefix) || matcher.isExcluded(file.path)) continue;
             if (file.stat.size > 256 * 1024) continue;
             try {
               map.set(file.path, await this.app.vault.cachedRead(file));
@@ -102,7 +103,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
               const existing = this.app.vault.getAbstractFileByPath(snap.vaultPath);
               if (!snap.existedBefore) {
                 if (existing instanceof TFile) {
-                  await this.app.vault.trash(existing, true);
+                  await this.app.fileManager.trashFile(existing);
                   reverted++;
                 }
               } else if (snap.previousContent !== undefined) {
@@ -203,7 +204,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             }).open();
           },
           onOpenVaultContext: (insertCb) => {
-            const matcher = new ExclusionMatcher(this.settings.excludedPaths);
+            const matcher = new ExclusionMatcher(this.getEffectiveExclusions());
             new VaultContextModal(this.app, matcher, (file) => {
               const vaultRoot = this.getVaultRootPath();
               const fullPath = path.join(vaultRoot, file.path);
@@ -233,16 +234,16 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     });
 
     this.addCommand({
-      id: "open-ai-workspace",
-      name: "Open AI Workspace",
+      id: "open",
+      name: "Open workspace",
       callback: () => {
         void this.activateWorkspace();
       }
     });
 
     this.addCommand({
-      id: "new-ai-conversation",
-      name: "New AI conversation",
+      id: "new-conversation",
+      name: "New conversation",
       callback: () => {
         const activeLeaf = this.app.workspace.getMostRecentLeaf();
         if (activeLeaf && activeLeaf.view.getViewType() === "empty") {
@@ -281,9 +282,10 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.registerEvent(
       this.app.workspace.on("active-leaf-change", () => this.injectEmptyTabAction())
     );
+    const configPrefix = `${this.app.vault.configDir}/`;
     this.registerEvent(
       this.app.vault.on("create", (file) => {
-        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+        if (file instanceof TFile && !file.path.startsWith(configPrefix)) {
           this.controller.recordVaultMutation({
             vaultPath: file.path,
             action: "created",
@@ -294,7 +296,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on("modify", (file) => {
-        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+        if (file instanceof TFile && !file.path.startsWith(configPrefix)) {
           this.controller.recordVaultMutation({
             vaultPath: file.path,
             action: "edited",
@@ -305,7 +307,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     );
     this.registerEvent(
       this.app.vault.on("delete", (file) => {
-        if (file instanceof TFile && !file.path.startsWith(".obsidian/")) {
+        if (file instanceof TFile && !file.path.startsWith(configPrefix)) {
           this.controller.recordVaultMutation({
             vaultPath: file.path,
             action: "deleted",
@@ -317,14 +319,14 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.registerEvent(
       this.app.vault.on("rename", (file, oldPath) => {
         if (file instanceof TFile) {
-          if (!oldPath.startsWith(".obsidian/")) {
+          if (!oldPath.startsWith(configPrefix)) {
             this.controller.recordVaultMutation({
               vaultPath: oldPath,
               action: "deleted",
               timestamp: Date.now()
             });
           }
-          if (!file.path.startsWith(".obsidian/")) {
+          if (!file.path.startsWith(configPrefix)) {
             this.controller.recordVaultMutation({
               vaultPath: file.path,
               action: "created",
@@ -337,9 +339,9 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.app.workspace.onLayoutReady(() => this.injectEmptyTabAction());
   }
 
-  async onunload(): Promise<void> {
+  onunload(): void {
     document.querySelectorAll(".oaiw-empty-tab-action").forEach((el) => el.remove());
-    await this.controller.closeAll();
+    void this.controller.closeAll();
     this.database.close();
   }
 
@@ -347,7 +349,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.controller.startNewConversation();
     await this.ensureSidebarView();
     await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
     void this.controller.warmUp();
   }
 
@@ -432,28 +434,33 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     return path.join(vaultRoot, this.app.vault.configDir, "plugins", this.manifest.id);
   }
 
+  private getEffectiveExclusions(): string[] {
+    const pluginExclusion = `${this.app.vault.configDir}/plugins/${this.manifest.id}`;
+    return [...this.settings.excludedPaths, pluginExclusion];
+  }
+
   private async ensureSidebarView(): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_AGENT_SIDEBAR);
     if (existing.length > 0) {
-      this.app.workspace.revealLeaf(existing[0]!);
+      await this.app.workspace.revealLeaf(existing[0]!);
       return;
     }
     const leaf = this.app.workspace.getLeftLeaf(false);
     if (leaf) {
       await leaf.setViewState({ type: VIEW_TYPE_AGENT_SIDEBAR, active: true });
-      this.app.workspace.revealLeaf(leaf);
+      await this.app.workspace.revealLeaf(leaf);
     }
   }
 
   private async ensureChatView(): Promise<void> {
     const existing = this.app.workspace.getLeavesOfType(VIEW_TYPE_CHAT_WORKSPACE);
     if (existing.length > 0) {
-      this.app.workspace.revealLeaf(existing[0]!);
+      await this.app.workspace.revealLeaf(existing[0]!);
       return;
     }
     const leaf = this.app.workspace.getLeaf("tab");
     await leaf.setViewState({ type: VIEW_TYPE_CHAT_WORKSPACE, active: true });
-    this.app.workspace.revealLeaf(leaf);
+    await this.app.workspace.revealLeaf(leaf);
   }
 
   private refreshViews(): void {

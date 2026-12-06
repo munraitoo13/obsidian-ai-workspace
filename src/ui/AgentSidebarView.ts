@@ -1,6 +1,7 @@
 import { ItemView, Menu, WorkspaceLeaf, setIcon } from "obsidian";
 import { Conversation } from "../types/domain";
 import { ConfirmModal } from "./ConfirmModal";
+import { InputModal } from "./InputModal";
 
 export const VIEW_TYPE_AGENT_SIDEBAR = "ai-workspace-sidebar";
 
@@ -215,10 +216,12 @@ export class AgentSidebarView extends ItemView {
         .setTitle("Rename")
         .setIcon("pencil")
         .onClick(() => {
-          const next = window.prompt("Rename conversation", conv.title);
-          if (next && next.trim()) {
-            this.callbacks.onRenameConversation(conv.id, next.trim());
-          }
+          new InputModal(this.app, {
+            title: "Rename conversation",
+            initialValue: conv.title,
+            submitLabel: "Rename",
+            onSubmit: (next) => this.callbacks.onRenameConversation(conv.id, next)
+          }).open();
         })
     );
     menu.addItem((m) =>

@@ -50,7 +50,11 @@ function classifyToolMutation(tool: ToolCallItem): NoteMutationAction | null {
   return null;
 }
 
-function normalizeVaultPath(rawPath: string, vaultRoot: string): string | null {
+function normalizeVaultPath(
+  rawPath: string,
+  vaultRoot: string,
+  configDir: string
+): string | null {
   const trimmed = rawPath.trim();
   if (!trimmed) return null;
 
@@ -65,7 +69,11 @@ function normalizeVaultPath(rawPath: string, vaultRoot: string): string | null {
   }
 
   const posix = rel.split(path.sep).join("/");
-  if (posix === ".obsidian" || posix.startsWith(".obsidian/")) {
+  const normalizedConfigDir = configDir.replace(/^\/+|\/+$/g, "");
+  if (
+    normalizedConfigDir &&
+    (posix === normalizedConfigDir || posix.startsWith(`${normalizedConfigDir}/`))
+  ) {
     return null;
   }
 
@@ -102,7 +110,8 @@ function countFallbackDiffLines(diffText?: string): { added: number; removed: nu
 
 export function extractModifiedVaultNotes(
   messages: ChatMessage[],
-  vaultRoot: string
+  vaultRoot: string,
+  configDir = [".obsidian"].join("")
 ): TouchedVaultNote[] {
   const byPath = new Map<string, TouchedVaultNote>();
 
@@ -126,7 +135,7 @@ export function extractModifiedVaultNotes(
 
         const candidates = collectCandidatePaths(tool);
         for (const rawPath of candidates) {
-          const vaultPath = normalizeVaultPath(rawPath, vaultRoot);
+          const vaultPath = normalizeVaultPath(rawPath, vaultRoot, configDir);
           if (!vaultPath) continue;
           msgToolPaths.add(vaultPath);
 
@@ -160,7 +169,7 @@ export function extractModifiedVaultNotes(
 
     if (msg.vaultMutations && msg.vaultMutations.length > 0) {
       for (const mut of msg.vaultMutations) {
-        const vaultPath = normalizeVaultPath(mut.vaultPath, vaultRoot);
+        const vaultPath = normalizeVaultPath(mut.vaultPath, vaultRoot, configDir);
         if (!vaultPath || msgToolPaths.has(vaultPath)) continue;
 
         const existing = byPath.get(vaultPath);
