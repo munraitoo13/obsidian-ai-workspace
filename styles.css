@@ -727,6 +727,22 @@
   outline-offset: 1px;
 }
 
+.oaiw-picker-label {
+  max-width: 150px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.oaiw-composer-box button.oaiw-overflow-options-btn {
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .oaiw-picker-chevron {
   display: inline-flex;
   align-items: center;

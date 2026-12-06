@@ -147,16 +147,45 @@ export class ComposerComponent {
     }
 
     if (leftOptions.length > 0) {
+      const primaryLeftOptions = leftOptions.slice(0, 2);
+      const overflowLeftOptions = leftOptions.slice(2);
       const pickersWrap = fullLeft.createDiv({ cls: "oaiw-composer-pickers" });
-      for (const opt of leftOptions) {
+      for (const opt of primaryLeftOptions) {
         this.renderPickerButton(pickersWrap, opt);
+      }
+      if (overflowLeftOptions.length > 0) {
+        const overflowBtn = pickersWrap.createEl("button", {
+          type: "button",
+          cls: "clickable-icon oaiw-icon-btn oaiw-overflow-options-btn",
+          attr: {
+            "aria-label": "More options",
+            "aria-haspopup": "menu",
+            "aria-expanded": "false",
+            title: "More options"
+          }
+        });
+        setIcon(overflowBtn, "sliders-horizontal");
+        overflowBtn.addEventListener("click", () => {
+          if (this.compactPopover?.btn === overflowBtn) {
+            this.closeCompactPopover();
+            return;
+          }
+          this.openCompactPopover(
+            overflowBtn,
+            fileInput,
+            overflowLeftOptions,
+            [],
+            activeProviderId,
+            false
+          );
+        });
       }
     } else if (this.callbacks.isLoadingOptions?.()) {
       fullLeft.createSpan({ cls: "oaiw-provider-loading", text: "Loading options..." });
     }
 
     compactBtn.addEventListener("click", () => {
-      if (this.compactPopover) {
+      if (this.compactPopover?.btn === compactBtn) {
         this.closeCompactPopover();
         return;
       }
@@ -165,7 +194,8 @@ export class ComposerComponent {
         fileInput,
         configOptions,
         canSwitchProvider ? providers : [],
-        activeProviderId
+        activeProviderId,
+        true
       );
     });
 
@@ -297,7 +327,8 @@ export class ComposerComponent {
     fileInput: HTMLInputElement,
     configOptions: SessionConfigOption[],
     switchableProviders: Array<{ id: ProviderId; displayName: string }>,
-    activeProviderId: ProviderId
+    activeProviderId: ProviderId,
+    includeActions = true
   ): void {
     this.closeMenus();
 
@@ -317,24 +348,28 @@ export class ComposerComponent {
       });
     };
 
-    const addActionRow = (title: string, iconName: string, action: () => void) => {
-      const item = root.createDiv({ cls: "menu-item" });
-      const iconEl = item.createDiv({ cls: "menu-item-icon" });
-      setIcon(iconEl, iconName);
-      item.createDiv({ cls: "menu-item-title", text: title });
-      item.addEventListener("mouseenter", hideSubmenu);
-      item.addEventListener("click", () => {
-        this.closeCompactPopover();
-        action();
-      });
-    };
+    if (includeActions) {
+      const addActionRow = (title: string, iconName: string, action: () => void) => {
+        const item = root.createDiv({ cls: "menu-item" });
+        const iconEl = item.createDiv({ cls: "menu-item-icon" });
+        setIcon(iconEl, iconName);
+        item.createDiv({ cls: "menu-item-title", text: title });
+        item.addEventListener("mouseenter", hideSubmenu);
+        item.addEventListener("click", () => {
+          this.closeCompactPopover();
+          action();
+        });
+      };
 
-    addActionRow("Attach file", "paperclip", () => fileInput.click());
-    addActionRow("Add vault context (@)", "at-sign", () => this.triggerVaultContext());
-    addActionRow("Insert slash command (/)", "slash", () => this.triggerSlashCommand());
+      addActionRow("Attach file", "paperclip", () => fileInput.click());
+      addActionRow("Add vault context (@)", "at-sign", () => this.triggerVaultContext());
+      addActionRow("Insert slash command (/)", "slash", () => this.triggerSlashCommand());
+    }
 
     if (configOptions.length > 0 || switchableProviders.length > 0) {
-      root.createDiv({ cls: "menu-separator" });
+      if (includeActions) {
+        root.createDiv({ cls: "menu-separator" });
+      }
 
       if (switchableProviders.length > 0) {
         const activeProviderName =
