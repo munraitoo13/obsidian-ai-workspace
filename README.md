@@ -2,6 +2,8 @@
 
 AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to local AI agents through the Agent Client Protocol (ACP).
 
+![AI Workspace preview](https://raw.githubusercontent.com/munraitoo13/obsidian-ai-workspace/main/assets/workspace-preview.png)
+
 ## Scope and Platform Support
 
 - **Verified platforms:** Obsidian Desktop on Linux and Windows (`isDesktopOnly: true`; Windows verified with `agy acp`).
