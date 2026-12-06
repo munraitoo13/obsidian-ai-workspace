@@ -1,5 +1,14 @@
 export type AutonomyMode = "autonomous" | "assisted" | "approval" | "plan";
 
+export type ProviderId = "antigravity" | "claude-code" | "codex" | "opencode" | "custom";
+
+export interface ProviderProfileSettings {
+  executablePath: string;
+  args: string[];
+  allowNpxFallback?: boolean;
+  displayName?: string;
+}
+
 export type ConversationStatus =
   | "idle"
   | "connecting"
@@ -12,6 +21,8 @@ export type ConversationStatus =
   | "failed";
 
 export interface PluginSettings {
+  defaultProviderId: ProviderId;
+  providers: Record<ProviderId, ProviderProfileSettings>;
   antigravityPath: string;
   antigravityArgs: string[];
   defaultWorkingDirectory: string;
@@ -28,6 +39,8 @@ export interface PluginSettings {
   lastActiveConversationId?: string | null;
   cachedConfigOptions?: SessionConfigOption[];
   cachedSlashCommands?: SlashCommandItem[];
+  cachedConfigOptionsByProvider?: Record<string, SessionConfigOption[]>;
+  cachedSlashCommandsByProvider?: Record<string, SlashCommandItem[]>;
 }
 
 export const DEFAULT_TECHNICAL_EXCLUSIONS: string[] = [
@@ -35,7 +48,41 @@ export const DEFAULT_TECHNICAL_EXCLUSIONS: string[] = [
   "node_modules"
 ];
 
+export const DEFAULT_PROVIDERS: Record<ProviderId, ProviderProfileSettings> = {
+  antigravity: {
+    executablePath: "",
+    args: ["acp"]
+  },
+  "claude-code": {
+    executablePath: "",
+    args: [],
+    allowNpxFallback: false
+  },
+  codex: {
+    executablePath: "",
+    args: [],
+    allowNpxFallback: false
+  },
+  opencode: {
+    executablePath: "",
+    args: ["acp"]
+  },
+  custom: {
+    executablePath: "",
+    args: [],
+    displayName: "Custom ACP"
+  }
+};
+
 export const DEFAULT_SETTINGS: PluginSettings = {
+  defaultProviderId: "antigravity",
+  providers: {
+    antigravity: { ...DEFAULT_PROVIDERS.antigravity },
+    "claude-code": { ...DEFAULT_PROVIDERS["claude-code"] },
+    codex: { ...DEFAULT_PROVIDERS.codex },
+    opencode: { ...DEFAULT_PROVIDERS.opencode },
+    custom: { ...DEFAULT_PROVIDERS.custom }
+  },
   antigravityPath: "",
   antigravityArgs: ["acp"],
   defaultWorkingDirectory: "",

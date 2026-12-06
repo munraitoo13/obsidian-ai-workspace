@@ -6,11 +6,11 @@ import { ExclusionMatcher } from "./context/ExclusionMatcher";
 import { InstructionResolver } from "./context/InstructionResolver";
 import { ConversationRepository } from "./persistence/ConversationRepository";
 import { WorkspaceDatabase } from "./persistence/Database";
-import { AntigravityProvider } from "./providers/AntigravityProvider";
+import { createBuiltInProviders } from "./providers/GenericAcpProvider";
 import { ProviderRegistry } from "./providers/ProviderRegistry";
 import { DiagnosticsService } from "./services/DiagnosticsService";
 import { WorkspaceController } from "./services/WorkspaceController";
-import { DEFAULT_SETTINGS, PluginSettings } from "./types/domain";
+import { DEFAULT_PROVIDERS, DEFAULT_SETTINGS, PluginSettings, ProviderId } from "./types/domain";
 import { AgentSidebarView, VIEW_TYPE_AGENT_SIDEBAR } from "./ui/AgentSidebarView";
 import { ChatWorkspaceView, VIEW_TYPE_CHAT_WORKSPACE } from "./ui/ChatWorkspaceView";
 import { ExcludedFoldersModal } from "./ui/ExcludedFoldersModal";
@@ -35,7 +35,9 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
     this.diagnostics = new DiagnosticsService();
     this.processManager = new ProcessManager(this.diagnostics);
     this.registry = new ProviderRegistry();
-    this.registry.register(new AntigravityProvider(this.processManager, this.diagnostics));
+    for (const provider of createBuiltInProviders(this.processManager, this.diagnostics)) {
+      this.registry.register(provider);
+    }
     this.instructionResolver = new InstructionResolver();
 
     const pluginDir = this.getPluginDirPath();
@@ -160,6 +162,7 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
             void this.controller.selectConversation(id).then(() => this.ensureChatView()),
           onRenameConversation: (id, title) => this.controller.renameConversation(id, title),
           onTogglePinConversation: (id) => this.controller.togglePinConversation(id),
+          canForkConversation: (id) => this.controller.supportsFork(id),
           onForkConversation: (id) => void this.controller.forkConversation(id).then(() => this.ensureChatView()),
           onArchiveConversation: (id) => this.controller.archiveConversation(id),
           onDeleteConversation: (id) => this.controller.deleteConversation(id),
@@ -182,6 +185,10 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           getActiveConversation: () => this.controller.getActiveConversation(),
           getMessages: (id) => this.controller.getMessages(id),
           getConfigOptions: (id) => this.controller.getConfigOptions(id),
+          getAvailableProviders: () => this.controller.getAvailableProviders(),
+          getActiveProviderId: (id) => this.controller.getActiveProviderId(id),
+          onSelectDraftProvider: (providerId) => this.controller.setDraftProvider(providerId),
+          canForkConversation: (id) => this.controller.supportsFork(id),
           getVaultRootPath: () => this.getVaultRootPath(),
           onSendMessage: (text, attachments) => this.controller.sendMessage(text, attachments),
           onCancelTurn: () => this.controller.cancelActiveTurn(),
@@ -193,9 +200,13 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
           onUndoToMessage: (convId, messageId, revertVaultChanges) =>
             this.controller.undoToMessage(convId, messageId, revertVaultChanges),
           onOpenSlashCommand: (insertCb) => {
-            const cmds = this.controller.getSlashCommands(this.controller.getActiveConversationId());
+            const convId = this.controller.getActiveConversationId();
+            const cmds = this.controller.getSlashCommands(convId);
             if (cmds.length === 0) {
-              new Notice("No slash commands loaded yet. Connecting to Antigravity...");
+              const providerName = this.controller.getProviderDisplayName(
+                this.controller.getActiveProviderId(convId)
+              );
+              new Notice(`No slash commands loaded yet. Connecting to ${providerName}...`);
               void this.controller.warmUp();
               return;
             }
@@ -258,7 +269,8 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
       new WorkspaceSettingsTab(this.app, this, {
         settings: this.settings,
         saveSettings: () => this.saveSettings(),
-        detectAndTestConnection: () => this.controller.detectAndTestConnection(),
+        detectAndTestConnection: (providerId?: ProviderId) =>
+          this.controller.detectAndTestConnection(providerId),
         getDiagnosticsSummary: () => this.diagnostics.formatSummary(),
         clearLogs: () => this.diagnostics.clear(),
         getDatabasePath: () => this.database.getDbPath(),
@@ -487,6 +499,33 @@ export default class ObsidianAiWorkspacePlugin extends Plugin {
   async loadSettings(): Promise<void> {
     const loaded = (await this.loadData()) as Partial<PluginSettings> | null;
     this.settings = Object.assign({}, DEFAULT_SETTINGS, loaded ?? {});
+    const mergedProviders = {
+      antigravity: { ...DEFAULT_PROVIDERS.antigravity },
+      "claude-code": { ...DEFAULT_PROVIDERS["claude-code"] },
+      codex: { ...DEFAULT_PROVIDERS.codex },
+      opencode: { ...DEFAULT_PROVIDERS.opencode },
+      custom: { ...DEFAULT_PROVIDERS.custom }
+    };
+    if (loaded?.providers) {
+      for (const pid of Object.keys(mergedProviders) as ProviderId[]) {
+        if (loaded.providers[pid]) {
+          mergedProviders[pid] = {
+            ...mergedProviders[pid],
+            ...loaded.providers[pid]
+          };
+        }
+      }
+    }
+    if (!mergedProviders.antigravity.executablePath && this.settings.antigravityPath) {
+      mergedProviders.antigravity.executablePath = this.settings.antigravityPath;
+    }
+    if (
+      (!loaded?.providers?.antigravity?.args || loaded.providers.antigravity.args.length === 0) &&
+      this.settings.antigravityArgs.length > 0
+    ) {
+      mergedProviders.antigravity.args = [...this.settings.antigravityArgs];
+    }
+    this.settings.providers = mergedProviders;
   }
 
   async saveSettings(): Promise<void> {

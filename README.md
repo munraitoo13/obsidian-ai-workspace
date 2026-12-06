@@ -5,18 +5,26 @@ AI Workspace is an open-source Obsidian plugin that connects Obsidian Desktop to
 ## Scope and Platform Support
 
 - **Verified platform:** Obsidian Desktop on Linux (`isDesktopOnly: true`).
-- **Experimental platforms:** Obsidian Desktop on macOS and Windows (build and unit tests verified in CI; hardware `agy acp` verification pending).
-- **Supported MVP provider:** Google Antigravity CLI (`agy acp`).
+- **Experimental platforms:** Obsidian Desktop on macOS and Windows (build and unit tests verified in CI; hardware CLI verification pending).
+- **Supported ACP providers:**
+  - **Antigravity:** `agy acp`
+  - **Claude Code:** `claude-agent-acp` (local binary or opt-in `npx -y @agentclientprotocol/claude-agent-acp`)
+  - **Codex:** `codex-acp` (local binary or opt-in `npx -y @agentclientprotocol/codex-acp`)
+  - **OpenCode:** `opencode acp`
+  - **Custom ACP:** Any compliant local ACP executable and arguments
 - **Unsupported platforms:** Mobile applications and cloud sync are out of scope.
-- **Future providers:** OpenCode (`opencode acp`), Codex (`codex-acp`), and compliant ACP adapters remain modular future targets.
 
 ## Prerequisites
 
 1. Install Obsidian Desktop `1.13.0` or newer on Linux, macOS, or Windows.
-2. Install Google Antigravity CLI (`agy`).
-3. Sign in once with `agy` or `agy acp --login`.
+2. Install at least one supported ACP agent CLI or adapter:
+   - Antigravity CLI (`agy`)
+   - Claude Code ACP (`npm i -g @agentclientprotocol/claude-agent-acp` or enable `npx` fallback in Settings)
+   - Codex ACP (`npm i -g @agentclientprotocol/codex-acp` or enable `npx` fallback in Settings)
+   - OpenCode (`opencode`)
+3. Sign in to your chosen CLI once in a terminal.
 
-This plugin reuses your existing `agy` authentication. It does not call model APIs directly and does not ask for API keys.
+This plugin reuses your existing local CLI authentication. It does not call model APIs directly and does not ask for API keys.
 
 ## Installation
 
@@ -46,8 +54,8 @@ This plugin reuses your existing `agy` authentication. It does not call model AP
 
 ## Troubleshooting
 
-- **Executable not found:** Set the absolute path from `which agy` (Linux or macOS) or `where agy` (Windows) in plugin Settings.
-- **Authentication error:** Run `agy acp --login` in a terminal, then test the connection in Settings.
+- **Executable not found:** Set the absolute path from `which <binary>` (Linux or macOS) or `where <binary>` (Windows) in plugin Settings.
+- **Authentication error:** Sign in again through your provider CLI in a terminal, then test the connection in Settings.
 - **Session resume notice:** If Antigravity cannot resume an old session ID, the plugin preserves your local transcript and starts a new session on your next prompt.
 - **Orphan processes:** The plugin terminates child `agy acp` processes gracefully on unload.
 

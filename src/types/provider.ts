@@ -21,6 +21,7 @@ export interface AgentProfileConfig {
   displayName: string;
   executablePath: string;
   args: string[];
+  allowNpxFallback?: boolean;
   workingDirectory: string;
   systemPromptAppend?: string;
 }
@@ -54,6 +55,6 @@ export interface AgentConnection {
 export interface AgentProvider {
   readonly id: string;
   readonly displayName: string;
-  detect(configuredPath?: string): Promise<ProviderAvailability>;
+  detect(configuredPath?: string, allowNpxFallback?: boolean): Promise<ProviderAvailability>;
   start(config: AgentProfileConfig): Promise<AgentConnection>;
 }

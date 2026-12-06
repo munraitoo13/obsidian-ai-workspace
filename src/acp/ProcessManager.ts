@@ -96,6 +96,7 @@ export function buildExecutableCandidates(
     const userProfile = env["USERPROFILE"] || homeDir;
     if (userProfile) {
       dirs.push(path.win32.join(userProfile, ".local", "bin"));
+      dirs.push(path.win32.join(userProfile, ".opencode", "bin"));
     }
     const pathEnv = env["PATH"] ?? env["Path"] ?? "";
     for (const dir of pathEnv.split(";")) {
@@ -117,6 +118,7 @@ export function buildExecutableCandidates(
     pushUnique(`/opt/homebrew/bin/${binaryName}`);
     pushUnique(`/usr/local/bin/${binaryName}`);
     pushUnique(path.posix.join(homeDir, ".local", "bin", binaryName));
+    pushUnique(path.posix.join(homeDir, ".opencode", "bin", binaryName));
     pushUnique(`/Applications/Antigravity.app/Contents/Resources/app/bin/${binaryName}`);
     pushUnique(
       path.posix.join(homeDir, "Applications", "Antigravity.app", "Contents", "Resources", "app", "bin", binaryName)
@@ -125,6 +127,7 @@ export function buildExecutableCandidates(
     pushUnique(`/usr/bin/${binaryName}`);
     pushUnique(`/usr/local/bin/${binaryName}`);
     pushUnique(path.posix.join(homeDir, ".local", "bin", binaryName));
+    pushUnique(path.posix.join(homeDir, ".opencode", "bin", binaryName));
   }
 
   const pathEnv = env["PATH"] ?? "";

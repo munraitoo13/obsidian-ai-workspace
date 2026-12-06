@@ -4,6 +4,7 @@ import {
   AttachmentRecord,
   ChatMessage,
   Conversation,
+  ProviderId,
   SessionConfigOption
 } from "../types/domain";
 import { ComposerComponent } from "./ComposerComponent";
@@ -15,6 +16,10 @@ export interface ChatWorkspaceCallbacks {
   getActiveConversation: () => Conversation | null;
   getMessages: (conversationId: string) => ChatMessage[];
   getConfigOptions: (conversationId: string | null) => SessionConfigOption[];
+  getAvailableProviders: () => Array<{ id: ProviderId; displayName: string }>;
+  getActiveProviderId: (conversationId: string | null) => ProviderId;
+  onSelectDraftProvider: (providerId: ProviderId) => void;
+  canForkConversation: (conversationId: string | null) => boolean;
   getVaultRootPath: () => string;
   onSendMessage: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
   onCancelTurn: () => Promise<void>;
@@ -56,6 +61,7 @@ export class ChatWorkspaceView extends ItemView {
           this.callbacks.onForkMessage(conv.id, messageId);
         }
       },
+      canFork: () => this.callbacks.canForkConversation(this.callbacks.getActiveConversation()?.id ?? null),
       onUndoToMessage: (messageId, revertVaultChanges) => {
         const conv = this.callbacks.getActiveConversation();
         if (!conv) return;
@@ -75,7 +81,16 @@ export class ChatWorkspaceView extends ItemView {
       onAttachFiles: (files) => this.callbacks.onAttachFiles(files),
       onPasteImage: (file) => this.callbacks.onPasteImage(file),
       getConfigOptions: () => this.callbacks.getConfigOptions(this.callbacks.getActiveConversation()?.id ?? null),
-      onConfigChange: (configId, value) => this.callbacks.onConfigChange(configId, value)
+      onConfigChange: (configId, value) => this.callbacks.onConfigChange(configId, value),
+      getAvailableProviders: () => this.callbacks.getAvailableProviders(),
+      getActiveProviderId: () =>
+        this.callbacks.getActiveProviderId(this.callbacks.getActiveConversation()?.id ?? null),
+      canSwitchProvider: () => {
+        const conv = this.callbacks.getActiveConversation();
+        if (!conv) return true;
+        return this.callbacks.getMessages(conv.id).length === 0;
+      },
+      onSelectProvider: (providerId) => this.callbacks.onSelectDraftProvider(providerId)
     });
   }
 

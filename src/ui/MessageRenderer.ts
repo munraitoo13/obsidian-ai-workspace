@@ -6,6 +6,7 @@ import { ConfirmModal } from "./ConfirmModal";
 export interface MessageRenderCallbacks {
   onRespondPermission: (requestId: string, optionId: string) => void;
   onForkMessage?: (messageId: string) => void;
+  canFork?: () => boolean;
   onUndoToMessage?: (messageId: string, revertVaultChanges: boolean) => void;
   getVaultRootPath: () => string;
 }
@@ -257,7 +258,7 @@ export class MessageRenderer {
       });
     });
 
-    if (this.callbacks.onForkMessage) {
+    if (this.callbacks.onForkMessage && (this.callbacks.canFork?.() ?? true)) {
       const forkBtn = actions.createEl("button", {
         type: "button",
         cls: "clickable-icon oaiw-msg-fork-btn",

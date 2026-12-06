@@ -5,13 +5,16 @@ import { extractModifiedVaultNotes } from "../context/SessionNotesTracker";
 import { computeRollbackPlan } from "../context/VaultRollback";
 import { ConversationRepository } from "../persistence/ConversationRepository";
 import { ProviderRegistry } from "../providers/ProviderRegistry";
-import { AcpConfigOption, AcpContentBlock } from "../types/acp";
+import { AcpAgentCapabilities, AcpConfigOption, AcpContentBlock, AcpSessionResult } from "../types/acp";
 import {
   AttachmentRecord,
   AutonomyMode,
   ChatMessage,
   Conversation,
+  DEFAULT_PROVIDERS,
   PluginSettings,
+  ProviderId,
+  ProviderProfileSettings,
   SessionConfigOption,
   SlashCommandItem,
   VaultMutationRecord,
@@ -31,6 +34,44 @@ export function autonomyToAcpMode(mode: AutonomyMode): string {
     case "plan":
       return "plan";
   }
+}
+
+export function extractSessionConfigOptions(res: AcpSessionResult): AcpConfigOption[] {
+  if (res.configOptions && res.configOptions.length > 0) {
+    return res.configOptions;
+  }
+
+  const synthesized: AcpConfigOption[] = [];
+  if (res.models?.availableModels && res.models.availableModels.length > 0) {
+    synthesized.push({
+      id: "model",
+      name: "Model",
+      category: "model",
+      type: "select",
+      currentValue: res.models.currentModelId ?? res.models.availableModels[0]!.modelId,
+      options: res.models.availableModels.map((m) => ({
+        value: m.modelId,
+        name: m.name
+      }))
+    });
+  }
+
+  if (res.modes?.availableModes && res.modes.availableModes.length > 0) {
+    synthesized.push({
+      id: "mode",
+      name: "Mode",
+      category: "mode",
+      type: "select",
+      currentValue: res.modes.currentModeId ?? res.modes.availableModes[0]!.id,
+      options: res.modes.availableModes.map((m) => ({
+        value: m.id,
+        name: m.name,
+        description: m.description
+      }))
+    });
+  }
+
+  return synthesized;
 }
 
 export interface WorkspaceControllerHost {
@@ -61,14 +102,17 @@ export class WorkspaceController {
   private resumingPromises = new Map<string, Promise<void>>();
   private preTurnContentsByConv = new Map<string, Map<string, string>>();
   private activeConversationId: string | null = null;
-  private connection: AgentConnection | null = null;
-  private unsubEvents: (() => void) | null = null;
-  private connectingPromise: Promise<AgentConnection> | null = null;
+  private draftProviderId: ProviderId;
 
-  private globalConfigOptions: SessionConfigOption[] = [];
-  private globalSlashCommands: SlashCommandItem[] = [];
-  private draftConfigValues = new Map<string, string>();
-  private warmedUp = false;
+  private connections = new Map<string, AgentConnection>();
+  private unsubEventsByProvider = new Map<string, () => void>();
+  private connectingPromises = new Map<string, Promise<AgentConnection>>();
+  private capabilitiesByProvider = new Map<string, AcpAgentCapabilities>();
+
+  private configOptionsByProvider = new Map<string, SessionConfigOption[]>();
+  private slashCommandsByProvider = new Map<string, SlashCommandItem[]>();
+  private draftConfigValuesByProvider = new Map<string, Map<string, string>>();
+  private warmedUpProviders = new Set<string>();
 
   constructor(
     registry: ProviderRegistry,
@@ -84,38 +128,134 @@ export class WorkspaceController {
     this.repository = repository;
 
     const settings = this.host.getSettings();
-    if (settings.cachedConfigOptions && settings.cachedConfigOptions.length > 0) {
-      this.globalConfigOptions = settings.cachedConfigOptions;
+    this.draftProviderId = settings.defaultProviderId ?? "antigravity";
+
+    if (settings.cachedConfigOptionsByProvider) {
+      for (const [pid, opts] of Object.entries(settings.cachedConfigOptionsByProvider)) {
+        if (opts && opts.length > 0) {
+          this.configOptionsByProvider.set(pid, opts);
+        }
+      }
+    } else if (settings.cachedConfigOptions && settings.cachedConfigOptions.length > 0) {
+      this.configOptionsByProvider.set("antigravity", settings.cachedConfigOptions);
     }
-    if (settings.cachedSlashCommands && settings.cachedSlashCommands.length > 0) {
-      this.globalSlashCommands = settings.cachedSlashCommands;
+
+    if (settings.cachedSlashCommandsByProvider) {
+      for (const [pid, cmds] of Object.entries(settings.cachedSlashCommandsByProvider)) {
+        if (cmds && cmds.length > 0) {
+          this.slashCommandsByProvider.set(pid, cmds);
+        }
+      }
+    } else if (settings.cachedSlashCommands && settings.cachedSlashCommands.length > 0) {
+      this.slashCommandsByProvider.set("antigravity", settings.cachedSlashCommands);
     }
+
+    const antiDraft = this.getDraftConfigMap("antigravity");
     if (settings.defaultModelId) {
-      this.draftConfigValues.set("model", settings.defaultModelId);
+      antiDraft.set("model", settings.defaultModelId);
     }
     if (settings.defaultThoughtLevel) {
-      this.draftConfigValues.set("thought_level", settings.defaultThoughtLevel);
+      antiDraft.set("thought_level", settings.defaultThoughtLevel);
     }
-    this.draftConfigValues.set("mode", autonomyToAcpMode(settings.autonomyPreference));
+    antiDraft.set("mode", autonomyToAcpMode(settings.autonomyPreference));
   }
 
-  async warmUp(): Promise<void> {
-    if (this.warmedUp) return;
-    this.warmedUp = true;
+  private getDraftConfigMap(providerId: string): Map<string, string> {
+    let map = this.draftConfigValuesByProvider.get(providerId);
+    if (!map) {
+      map = new Map<string, string>();
+      this.draftConfigValuesByProvider.set(providerId, map);
+    }
+    return map;
+  }
+
+  private getProviderSettings(providerId: string): ProviderProfileSettings {
+    const settings = this.host.getSettings();
+    const configured = settings.providers?.[providerId as ProviderId];
+    const fallback = DEFAULT_PROVIDERS[providerId as ProviderId] ?? { executablePath: "", args: [] };
+
+    if (providerId === "antigravity") {
+      return {
+        executablePath: configured?.executablePath || settings.antigravityPath || "",
+        args: configured?.args && configured.args.length > 0 ? configured.args : settings.antigravityArgs,
+        allowNpxFallback: configured?.allowNpxFallback,
+        displayName: configured?.displayName
+      };
+    }
+
+    return {
+      executablePath: configured?.executablePath ?? fallback.executablePath,
+      args: configured?.args && configured.args.length > 0 ? configured.args : fallback.args,
+      allowNpxFallback: configured?.allowNpxFallback ?? fallback.allowNpxFallback,
+      displayName: configured?.displayName ?? fallback.displayName
+    };
+  }
+
+  getAvailableProviders(): Array<{ id: ProviderId; displayName: string }> {
+    const settings = this.host.getSettings();
+    return this.registry.list().map((p) => {
+      const id = p.id as ProviderId;
+      const customName = id === "custom" ? settings.providers?.custom?.displayName?.trim() : "";
+      return {
+        id,
+        displayName: customName || p.displayName
+      };
+    });
+  }
+
+  getActiveProviderId(conversationId?: string | null): ProviderId {
+    if (conversationId) {
+      const conv = this.conversations.find((c) => c.id === conversationId);
+      if (conv) return (conv.providerId as ProviderId) || "antigravity";
+    }
+    const active = this.getActiveConversation();
+    if (active) return (active.providerId as ProviderId) || "antigravity";
+    return this.draftProviderId;
+  }
+
+  getProviderDisplayName(providerId: string): string {
+    const found = this.getAvailableProviders().find((p) => p.id === providerId);
+    return found?.displayName ?? providerId;
+  }
+
+  setDraftProvider(providerId: ProviderId): void {
+    if (!this.registry.get(providerId)) return;
+    this.draftProviderId = providerId;
+    this.host.onStateChanged();
+    void this.warmUp(providerId);
+  }
+
+  supportsFork(conversationId?: string | null): boolean {
+    const pid = this.getActiveProviderId(conversationId);
+    const caps = this.capabilitiesByProvider.get(pid);
+    if (!caps) {
+      return pid === "antigravity";
+    }
+    return Boolean(caps.sessionCapabilities?.fork);
+  }
+
+  async warmUp(providerId?: ProviderId): Promise<void> {
+    const pid = providerId ?? this.getActiveProviderId();
+    if (this.warmedUpProviders.has(pid)) return;
+    this.warmedUpProviders.add(pid);
+
     try {
       const settings = this.host.getSettings();
       const cwd = settings.defaultWorkingDirectory || this.host.getVaultRootPath();
-      const conn = await this.ensureConnection(cwd);
-      if (this.globalConfigOptions.length === 0 || this.globalSlashCommands.length === 0) {
+      const conn = await this.ensureConnection(pid, cwd);
+      const cachedOpts = this.configOptionsByProvider.get(pid) ?? [];
+      const cachedCmds = this.slashCommandsByProvider.get(pid) ?? [];
+      if (cachedOpts.length === 0 || cachedCmds.length === 0) {
         const probe = await conn.createSession({ cwd });
-        if (probe.configOptions) {
-          this.updateGlobalConfigCache(probe.configOptions);
+        const extracted = extractSessionConfigOptions(probe);
+        if (extracted.length > 0) {
+          this.updateProviderConfigCache(pid, extracted);
         }
         await conn.closeSession(probe.sessionId);
         this.host.onStateChanged();
       }
     } catch (err) {
-      this.diagnostics.log("warn", "WarmUp", `Background warm-up failed: ${String(err)}`);
+      this.diagnostics.log("warn", "WarmUp", `Background warm-up (${pid}) failed: ${String(err)}`);
     }
   }
 
@@ -142,13 +282,16 @@ export class WorkspaceController {
   }
 
   getConfigOptions(conversationId: string | null): SessionConfigOption[] {
+    const pid = this.getActiveProviderId(conversationId);
+    const providerCached = this.configOptionsByProvider.get(pid) ?? [];
+
     if (conversationId) {
       const convOpts = this.configOptionsByConv.get(conversationId);
       if (convOpts && convOpts.length > 0) return convOpts;
 
       const conv = this.conversations.find((c) => c.id === conversationId);
-      if (conv && this.globalConfigOptions.length > 0) {
-        return this.globalConfigOptions.map((opt) => ({
+      if (conv && providerCached.length > 0) {
+        return providerCached.map((opt) => ({
           ...opt,
           currentValue:
             (opt.id === "model" && conv.modelId) ||
@@ -159,9 +302,10 @@ export class WorkspaceController {
       }
     }
 
-    return this.globalConfigOptions.map((opt) => ({
+    const draftMap = this.getDraftConfigMap(pid);
+    return providerCached.map((opt) => ({
       ...opt,
-      currentValue: this.draftConfigValues.get(opt.id) ?? opt.currentValue
+      currentValue: draftMap.get(opt.id) ?? opt.currentValue
     }));
   }
 
@@ -170,11 +314,13 @@ export class WorkspaceController {
       const convCmds = this.slashCommandsByConv.get(conversationId);
       if (convCmds && convCmds.length > 0) return convCmds;
     }
-    return this.globalSlashCommands;
+    const pid = this.getActiveProviderId(conversationId);
+    return this.slashCommandsByProvider.get(pid) ?? [];
   }
 
   startNewConversation(): void {
     this.activeConversationId = null;
+    this.draftProviderId = this.host.getSettings().defaultProviderId ?? "antigravity";
     this.persistActiveConversationId(null);
     this.host.onStateChanged();
   }
@@ -224,8 +370,9 @@ export class WorkspaceController {
     }
 
     try {
+      const pid = sourceConv.providerId || "antigravity";
       const cwd = sourceConv.workingDirectory || this.host.getVaultRootPath();
-      const conn = await this.ensureConnection(cwd);
+      const conn = await this.ensureConnection(pid, cwd);
       if (!this.sessionToConvId.has(sourceConv.agentSessionId)) {
         await this.tryResumeSession(sourceConv);
       }
@@ -256,8 +403,9 @@ export class WorkspaceController {
       };
 
       this.sessionToConvId.set(forked.sessionId, newId);
-      if (forked.configOptions) {
-        this.applyConfigOptionsToConv(newConv, forked.configOptions);
+      const forkedOpts = extractSessionConfigOptions(forked);
+      if (forkedOpts.length > 0) {
+        this.applyConfigOptionsToConv(newConv, forkedOpts);
       }
 
       const toRestore: Array<[string, string | undefined]> = [
@@ -311,8 +459,9 @@ export class WorkspaceController {
 
   deleteConversation(conversationId: string): void {
     const conv = this.conversations.find((c) => c.id === conversationId);
-    if (conv?.agentSessionId && this.connection) {
-      void this.connection.closeSession(conv.agentSessionId);
+    const conn = conv ? this.connections.get(conv.providerId) : undefined;
+    if (conv?.agentSessionId && conn) {
+      void conn.closeSession(conv.agentSessionId);
       this.sessionToConvId.delete(conv.agentSessionId);
     }
     this.conversations = this.conversations.filter((c) => c.id !== conversationId);
@@ -327,35 +476,39 @@ export class WorkspaceController {
     this.host.onStateChanged();
   }
 
-  async detectAndTestConnection(): Promise<{ ok: boolean; summary: string }> {
-    const provider = this.registry.get("antigravity");
+  async detectAndTestConnection(providerId?: ProviderId): Promise<{ ok: boolean; summary: string }> {
+    const pid = providerId ?? this.getActiveProviderId();
+    const provider = this.registry.get(pid);
     if (!provider) {
-      return { ok: false, summary: "Antigravity provider is not registered." };
+      return { ok: false, summary: `Provider ${pid} is not registered.` };
     }
 
     const settings = this.host.getSettings();
-    const availability = await provider.detect(settings.antigravityPath);
+    const profile = this.getProviderSettings(pid);
+    const availability = await provider.detect(profile.executablePath, profile.allowNpxFallback);
     if (!availability.available || !availability.executablePath) {
       return {
         ok: false,
-        summary: availability.reason ?? "Antigravity executable not found."
+        summary: availability.reason ?? `${provider.displayName} executable not found.`
       };
     }
 
     try {
+      const displayName = profile.displayName?.trim() || provider.displayName;
       const conn = await provider.start({
-        id: "default",
-        providerId: "antigravity",
-        displayName: "Antigravity",
-        executablePath: availability.executablePath,
-        args: settings.antigravityArgs,
+        id: "test",
+        providerId: pid,
+        displayName,
+        executablePath: profile.executablePath,
+        args: profile.args,
+        allowNpxFallback: profile.allowNpxFallback,
         workingDirectory: settings.defaultWorkingDirectory || this.host.getVaultRootPath()
       });
       const init = await conn.initialize();
       await conn.close();
       return {
         ok: true,
-        summary: `Connected: ${init.agentInfo?.name ?? "Antigravity"} ${init.agentInfo?.version ?? ""} (${availability.executablePath})`
+        summary: `Connected: ${init.agentInfo?.name ?? displayName} ${init.agentInfo?.version ?? ""} (${availability.executablePath})`
       };
     } catch (err) {
       this.diagnostics.log("error", "TestConnection", String(err));
@@ -370,19 +523,21 @@ export class WorkspaceController {
 
     let conv = this.getActiveConversation();
     if (!conv) {
+      const pid = this.draftProviderId;
+      const draftMap = this.getDraftConfigMap(pid);
       const id = `conv-${now}-${Math.random().toString(36).slice(2, 7)}`;
       conv = {
         id,
         title: text ? text.slice(0, 48) : attachments[0]?.name ?? "New conversation",
-        providerId: "antigravity",
+        providerId: pid,
         profileId: "default",
         createdAt: now,
         updatedAt: now,
         status: "connecting",
         workingDirectory: workingDir,
-        modelId: this.draftConfigValues.get("model"),
-        thoughtLevel: this.draftConfigValues.get("thought_level"),
-        modeId: this.draftConfigValues.get("mode"),
+        modelId: draftMap.get("model"),
+        thoughtLevel: draftMap.get("thought_level"),
+        modeId: draftMap.get("mode"),
         archived: false
       };
       this.conversations.unshift(conv);
@@ -391,6 +546,7 @@ export class WorkspaceController {
       this.persistActiveConversationId(id);
     }
 
+    const pid = conv.providerId || "antigravity";
     const convMessages = this.messagesByConv.get(conv.id) ?? [];
     const userMsg: ChatMessage = {
       id: `msg-${now}-u`,
@@ -426,18 +582,19 @@ export class WorkspaceController {
     this.host.onStateChanged();
 
     try {
-      const conn = await this.ensureConnection(workingDir);
+      const conn = await this.ensureConnection(pid, workingDir);
       if (conv.agentSessionId && !this.sessionToConvId.has(conv.agentSessionId)) {
         await this.tryResumeSession(conv);
       }
 
       if (!conv.agentSessionId) {
-        const desiredModel = conv.modelId ?? this.draftConfigValues.get("model");
-        const desiredThought = conv.thoughtLevel ?? this.draftConfigValues.get("thought_level");
+        const draftMap = this.getDraftConfigMap(pid);
+        const desiredModel = conv.modelId ?? draftMap.get("model");
+        const desiredThought = conv.thoughtLevel ?? draftMap.get("thought_level");
         const desiredMode =
           conv.modeId ??
-          this.draftConfigValues.get("mode") ??
-          autonomyToAcpMode(settings.autonomyPreference);
+          draftMap.get("mode") ??
+          (pid === "antigravity" ? autonomyToAcpMode(settings.autonomyPreference) : undefined);
 
         const systemPromptAppend = await this.host.resolveSystemPromptAppend(conv.workingDirectory);
         const sessionRes = await conn.createSession({
@@ -448,7 +605,7 @@ export class WorkspaceController {
         this.sessionToConvId.set(sessionRes.sessionId, conv.id);
         this.initializingSessions.add(sessionRes.sessionId);
 
-        let finalConfigOptions = sessionRes.configOptions ?? [];
+        let finalConfigOptions = extractSessionConfigOptions(sessionRes);
 
         try {
           const desiredValues: Array<[string, string | undefined]> = [
@@ -458,6 +615,11 @@ export class WorkspaceController {
           ];
           for (const [cfgId, val] of desiredValues) {
             if (!val) continue;
+            if (finalConfigOptions.length > 0) {
+              const opt = finalConfigOptions.find((o) => o.id === cfgId);
+              if (!opt) continue;
+              if (opt.options.length > 0 && !opt.options.some((c) => c.value === val)) continue;
+            }
             try {
               const updated = await conn.setConfigOption(sessionRes.sessionId, cfgId, val);
               if (updated.length > 0) {
@@ -496,7 +658,7 @@ export class WorkspaceController {
         conv.status = "cancelled";
       } else {
         conv.status = "completed";
-        this.notifyUser("Antigravity finished", conv.title);
+        this.notifyUser(`${conn.displayName} finished`, conv.title);
       }
       assistantMsg.completedAt = Date.now();
       conv.updatedAt = Date.now();
@@ -520,8 +682,10 @@ export class WorkspaceController {
 
   async cancelActiveTurn(): Promise<void> {
     const conv = this.getActiveConversation();
-    if (!conv?.agentSessionId || !this.connection) return;
-    this.connection.cancel(conv.agentSessionId);
+    if (!conv?.agentSessionId) return;
+    const conn = this.connections.get(conv.providerId);
+    if (!conn) return;
+    conn.cancel(conv.agentSessionId);
     conv.status = "cancelled";
     this.host.onStateChanged();
   }
@@ -559,8 +723,9 @@ export class WorkspaceController {
     this.messagesByConv.set(conversationId, remaining);
 
     if (conv.agentSessionId) {
-      if (this.connection) {
-        void this.connection.closeSession(conv.agentSessionId);
+      const conn = this.connections.get(conv.providerId);
+      if (conn) {
+        void conn.closeSession(conv.agentSessionId);
       }
       this.sessionToConvId.delete(conv.agentSessionId);
       conv.agentSessionId = undefined;
@@ -575,13 +740,17 @@ export class WorkspaceController {
   }
 
   async setConfigOption(configId: string, value: string): Promise<void> {
-    this.draftConfigValues.set(configId, value);
-    const settings = this.host.getSettings();
-    if (configId === "model") settings.defaultModelId = value;
-    if (configId === "thought_level") settings.defaultThoughtLevel = value;
-    void this.host.saveSettings?.(settings);
-
     const conv = this.getActiveConversation();
+    const pid = conv ? conv.providerId : this.draftProviderId;
+    this.getDraftConfigMap(pid).set(configId, value);
+
+    if (pid === "antigravity") {
+      const settings = this.host.getSettings();
+      if (configId === "model") settings.defaultModelId = value;
+      if (configId === "thought_level") settings.defaultThoughtLevel = value;
+      void this.host.saveSettings?.(settings);
+    }
+
     if (!conv) {
       this.host.onStateChanged();
       return;
@@ -599,8 +768,9 @@ export class WorkspaceController {
       );
     }
 
-    if (conv.agentSessionId && this.connection) {
-      const updated = await this.connection.setConfigOption(conv.agentSessionId, configId, value);
+    const conn = this.connections.get(conv.providerId);
+    if (conv.agentSessionId && conn) {
+      const updated = await conn.setConfigOption(conv.agentSessionId, configId, value);
       if (updated.length > 0) {
         this.applyConfigOptionsToConv(conv, updated);
       }
@@ -610,17 +780,19 @@ export class WorkspaceController {
   }
 
   respondToPermission(requestId: string, optionId: string): void {
-    if (!this.connection) return;
-    const numericId = /^\d+$/.test(requestId) ? Number(requestId) : requestId;
-    this.connection.respondToPermission(numericId, optionId);
-
     for (const [convId, msgs] of this.messagesByConv.entries()) {
       for (const msg of msgs) {
         const perm = msg.permissions?.find((p) => p.requestId === requestId);
         if (perm) {
+          const conv = this.conversations.find((c) => c.id === convId);
+          const conn = conv ? this.connections.get(conv.providerId) : undefined;
+          if (!conn) return;
+
+          const numericId = /^\d+$/.test(requestId) ? Number(requestId) : requestId;
+          conn.respondToPermission(numericId, optionId);
+
           perm.status = "resolved";
           perm.selectedOptionId = optionId;
-          const conv = this.conversations.find((c) => c.id === convId);
           if (conv && conv.status === "waiting_approval") {
             conv.status = "running_tools";
           }
@@ -685,44 +857,56 @@ export class WorkspaceController {
   }
 
   async closeAll(): Promise<void> {
-    this.unsubEvents?.();
-    this.unsubEvents = null;
-    if (this.connection) {
-      await this.connection.close();
-      this.connection = null;
+    for (const unsub of this.unsubEventsByProvider.values()) {
+      unsub();
     }
+    this.unsubEventsByProvider.clear();
+    for (const conn of this.connections.values()) {
+      await conn.close();
+    }
+    this.connections.clear();
     await this.processManager.stopAll();
     this.sessionToConvId.clear();
   }
 
-  private async ensureConnection(workingDirectory: string): Promise<AgentConnection> {
-    if (this.connection) return this.connection;
-    if (this.connectingPromise) return this.connectingPromise;
+  private async ensureConnection(providerId: string, workingDirectory: string): Promise<AgentConnection> {
+    const existing = this.connections.get(providerId);
+    if (existing) return existing;
 
-    this.connectingPromise = (async () => {
-      const provider = this.registry.get("antigravity");
+    const inflight = this.connectingPromises.get(providerId);
+    if (inflight) return inflight;
+
+    const promise = (async () => {
+      const provider = this.registry.get(providerId);
       if (!provider) {
-        throw new Error("Antigravity provider is not registered.");
+        throw new Error(`Provider ${providerId} is not registered.`);
       }
-      const settings = this.host.getSettings();
+      const profile = this.getProviderSettings(providerId);
+      const displayName = profile.displayName?.trim() || provider.displayName;
       const conn = await provider.start({
         id: "default",
-        providerId: "antigravity",
-        displayName: "Antigravity",
-        executablePath: settings.antigravityPath,
-        args: settings.antigravityArgs,
+        providerId,
+        displayName,
+        executablePath: profile.executablePath,
+        args: profile.args,
+        allowNpxFallback: profile.allowNpxFallback,
         workingDirectory
       });
-      await conn.initialize();
-      this.unsubEvents = conn.onEvent((ev) => this.handleAgentEvent(ev));
-      this.connection = conn;
+      const initRes = await conn.initialize();
+      if (initRes.agentCapabilities) {
+        this.capabilitiesByProvider.set(providerId, initRes.agentCapabilities);
+      }
+      const unsub = conn.onEvent((ev) => this.handleAgentEvent(providerId, conn.displayName, ev));
+      this.unsubEventsByProvider.set(providerId, unsub);
+      this.connections.set(providerId, conn);
       return conn;
     })();
 
+    this.connectingPromises.set(providerId, promise);
     try {
-      return await this.connectingPromise;
+      return await promise;
     } finally {
-      this.connectingPromise = null;
+      this.connectingPromises.delete(providerId);
     }
   }
 
@@ -733,8 +917,9 @@ export class WorkspaceController {
 
     const promise = (async () => {
       try {
+        const pid = conv.providerId || "antigravity";
         const cwd = conv.workingDirectory || this.host.getVaultRootPath();
-        const conn = await this.ensureConnection(cwd);
+        const conn = await this.ensureConnection(pid, cwd);
         const res = await conn.resumeSession(conv.agentSessionId!, cwd);
         this.sessionToConvId.set(conv.agentSessionId!, conv.id);
         conv.resumeWarning = undefined;
@@ -743,8 +928,9 @@ export class WorkspaceController {
         const savedThought = conv.thoughtLevel;
         const savedMode = conv.modeId;
 
-        if (res.configOptions) {
-          this.applyConfigOptionsToConv(conv, res.configOptions);
+        const extracted = extractSessionConfigOptions(res);
+        if (extracted.length > 0) {
+          this.applyConfigOptionsToConv(conv, extracted);
         }
 
         const toRestore: Array<[string, string | undefined]> = [
@@ -793,7 +979,7 @@ export class WorkspaceController {
       options: c.options
     }));
     this.configOptionsByConv.set(conv.id, mapped);
-    this.updateGlobalConfigCache(options);
+    this.updateProviderConfigCache(conv.providerId || "antigravity", options);
 
     for (const opt of mapped) {
       if (opt.id === "model") conv.modelId = opt.currentValue;
@@ -802,7 +988,7 @@ export class WorkspaceController {
     }
   }
 
-  private updateGlobalConfigCache(options: AcpConfigOption[]): void {
+  private updateProviderConfigCache(providerId: string, options: AcpConfigOption[]): void {
     const mapped: SessionConfigOption[] = options.map((c) => ({
       id: c.id,
       name: c.name,
@@ -810,17 +996,25 @@ export class WorkspaceController {
       currentValue: c.currentValue,
       options: c.options
     }));
-    this.globalConfigOptions = mapped;
+    this.configOptionsByProvider.set(providerId, mapped);
     const settings = this.host.getSettings();
-    settings.cachedConfigOptions = mapped;
+    settings.cachedConfigOptionsByProvider = settings.cachedConfigOptionsByProvider ?? {};
+    settings.cachedConfigOptionsByProvider[providerId] = mapped;
+    if (providerId === "antigravity") {
+      settings.cachedConfigOptions = mapped;
+    }
     void this.host.saveSettings?.(settings);
   }
 
-  private handleAgentEvent(ev: MappedAgentEvent): void {
+  private handleAgentEvent(providerId: string, providerDisplayName: string, ev: MappedAgentEvent): void {
     if (ev.type === "available_commands") {
-      this.globalSlashCommands = ev.commands;
+      this.slashCommandsByProvider.set(providerId, ev.commands);
       const settings = this.host.getSettings();
-      settings.cachedSlashCommands = ev.commands;
+      settings.cachedSlashCommandsByProvider = settings.cachedSlashCommandsByProvider ?? {};
+      settings.cachedSlashCommandsByProvider[providerId] = ev.commands;
+      if (providerId === "antigravity") {
+        settings.cachedSlashCommands = ev.commands;
+      }
       void this.host.saveSettings?.(settings);
       const mappedConvId = this.sessionToConvId.get(ev.sessionId);
       if (mappedConvId) {
@@ -887,7 +1081,7 @@ export class WorkspaceController {
           toolCallId: ev.toolCallId,
           title: ev.title,
           detail: ev.detail,
-          providerName: "Antigravity",
+          providerName: providerDisplayName,
           options: ev.options,
           status: "pending"
         });

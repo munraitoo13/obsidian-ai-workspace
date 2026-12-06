@@ -1,5 +1,5 @@
 import { Menu, setIcon } from "obsidian";
-import { AttachmentRecord, SessionConfigOption } from "../types/domain";
+import { AttachmentRecord, ProviderId, SessionConfigOption } from "../types/domain";
 
 export interface ComposerCallbacks {
   onSend: (text: string, attachments: AttachmentRecord[]) => Promise<void>;
@@ -10,6 +10,10 @@ export interface ComposerCallbacks {
   onPasteImage: (file: File) => Promise<AttachmentRecord | null>;
   getConfigOptions: () => SessionConfigOption[];
   onConfigChange: (configId: string, value: string) => Promise<void>;
+  getAvailableProviders?: () => Array<{ id: ProviderId; displayName: string }>;
+  getActiveProviderId?: () => ProviderId;
+  canSwitchProvider?: () => boolean;
+  onSelectProvider?: (providerId: ProviderId) => void;
 }
 
 export class ComposerComponent {
@@ -51,11 +55,17 @@ export class ComposerComponent {
     this.chipsEl = box.createDiv({ cls: "oaiw-composer-chips" });
     this.renderChips();
 
+    const providers = this.callbacks.getAvailableProviders?.() ?? [];
+    const activeProviderId = this.callbacks.getActiveProviderId?.() ?? "antigravity";
+    const activeProviderName =
+      providers.find((p) => p.id === activeProviderId)?.displayName ?? "Antigravity";
+    const canSwitchProvider = this.callbacks.canSwitchProvider?.() ?? false;
+
     const textarea = box.createEl("textarea", {
       cls: "oaiw-composer-input",
       attr: {
         rows: "1",
-        placeholder: "Ask Antigravity anything... (@ for vault context, / for commands)"
+        placeholder: `Ask ${activeProviderName} anything... (@ for vault context, / for commands)`
       }
     });
     if (previousText) {
@@ -121,6 +131,15 @@ export class ComposerComponent {
     const leftOptions = configOptions.filter((o) => o.id !== "mode");
     const modeOption = configOptions.find((o) => o.id === "mode");
 
+    if (providers.length > 0) {
+      const providerWrap = fullLeft.createDiv({ cls: "oaiw-composer-provider-wrap" });
+      if (canSwitchProvider) {
+        this.renderProviderPickerButton(providerWrap, providers, activeProviderId, activeProviderName);
+      } else {
+        providerWrap.createSpan({ cls: "oaiw-provider-badge", text: activeProviderName });
+      }
+    }
+
     if (leftOptions.length > 0) {
       const pickersWrap = fullLeft.createDiv({ cls: "oaiw-composer-pickers" });
       for (const opt of leftOptions) {
@@ -133,7 +152,13 @@ export class ComposerComponent {
         this.closeCompactPopover();
         return;
       }
-      this.openCompactPopover(compactBtn, fileInput, configOptions);
+      this.openCompactPopover(
+        compactBtn,
+        fileInput,
+        configOptions,
+        canSwitchProvider ? providers : [],
+        activeProviderId
+      );
     });
 
     const rightTools = toolbar.createDiv({ cls: "oaiw-composer-tools-right" });
@@ -244,7 +269,9 @@ export class ComposerComponent {
   private openCompactPopover(
     btn: HTMLElement,
     fileInput: HTMLInputElement,
-    configOptions: SessionConfigOption[]
+    configOptions: SessionConfigOption[],
+    switchableProviders: Array<{ id: ProviderId; displayName: string }>,
+    activeProviderId: ProviderId
   ): void {
     this.closeMenus();
 
@@ -280,8 +307,65 @@ export class ComposerComponent {
     addActionRow("Add vault context (@)", "at-sign", () => this.triggerVaultContext());
     addActionRow("Insert slash command (/)", "slash", () => this.triggerSlashCommand());
 
-    if (configOptions.length > 0) {
+    if (configOptions.length > 0 || switchableProviders.length > 0) {
       root.createDiv({ cls: "menu-separator" });
+
+      if (switchableProviders.length > 0) {
+        const activeProviderName =
+          switchableProviders.find((p) => p.id === activeProviderId)?.displayName ?? activeProviderId;
+        const trigger = root.createDiv({ cls: "menu-item oaiw-submenu-trigger" });
+        const labelWrap = trigger.createDiv({ cls: "menu-item-title oaiw-submenu-label" });
+        labelWrap.createSpan({ text: "Agent" });
+        labelWrap.createSpan({
+          cls: "oaiw-submenu-value",
+          text: activeProviderName
+        });
+        const arrowEl = trigger.createSpan({ cls: "oaiw-submenu-arrow" });
+        setIcon(arrowEl, "chevron-right");
+
+        const openProviderSubmenu = () => {
+          hideSubmenu();
+          trigger.addClass("is-active");
+          const submenu = document.body.createDiv({ cls: "menu oaiw-compact-submenu" });
+          for (const provider of switchableProviders) {
+            const isSelected = provider.id === activeProviderId;
+            const choiceEl = submenu.createDiv({
+              cls: `menu-item oaiw-submenu-choice${isSelected ? " is-selected" : ""}`
+            });
+            choiceEl.createDiv({ cls: "menu-item-title", text: provider.displayName });
+            if (isSelected) {
+              const checkEl = choiceEl.createSpan({ cls: "oaiw-submenu-check" });
+              setIcon(checkEl, "check");
+            }
+            choiceEl.addEventListener("click", () => {
+              this.closeCompactPopover();
+              this.callbacks.onSelectProvider?.(provider.id);
+            });
+          }
+
+          const rootRect = root.getBoundingClientRect();
+          const triggerRect = trigger.getBoundingClientRect();
+          const subRect = submenu.getBoundingClientRect();
+
+          let left = rootRect.right + 4;
+          if (left + subRect.width > window.innerWidth - 8) {
+            left = Math.max(8, rootRect.left - subRect.width - 4);
+          }
+          const top = Math.min(
+            Math.max(8, triggerRect.top - 4),
+            Math.max(8, window.innerHeight - subRect.height - 8)
+          );
+          submenu.setCssStyles({ left: `${left}px`, top: `${top}px` });
+          activeSubmenu = submenu;
+        };
+
+        trigger.addEventListener("mouseenter", openProviderSubmenu);
+        trigger.addEventListener("click", (event) => {
+          event.stopPropagation();
+          openProviderSubmenu();
+        });
+      }
+
       for (const opt of configOptions) {
         const activeChoice = opt.options.find((c) => c.value === opt.currentValue) ?? opt.options[0];
         const trigger = root.createDiv({ cls: "menu-item oaiw-submenu-trigger" });
@@ -382,6 +466,67 @@ export class ComposerComponent {
         btn.setAttr("aria-expanded", "false");
       }
     };
+  }
+
+  private renderProviderPickerButton(
+    parent: HTMLElement,
+    providers: Array<{ id: ProviderId; displayName: string }>,
+    activeProviderId: ProviderId,
+    activeProviderName: string
+  ): HTMLButtonElement {
+    const btn = parent.createEl("button", {
+      type: "button",
+      cls: "oaiw-picker-btn oaiw-provider-picker",
+      attr: {
+        "aria-label": "Agent provider",
+        "aria-haspopup": "menu",
+        "aria-expanded": "false"
+      }
+    });
+    btn.createSpan({ cls: "oaiw-picker-label", text: activeProviderName });
+    const chevron = btn.createSpan({ cls: "oaiw-picker-chevron" });
+    setIcon(chevron, "chevron-down");
+
+    btn.addEventListener("pointerdown", () => {
+      if (this.openMenu?.optId === "__provider__") {
+        this.justClosedOptId = "__provider__";
+        this.openMenu.menu.hide();
+      }
+    });
+
+    btn.addEventListener("click", () => {
+      if (this.justClosedOptId === "__provider__") {
+        this.justClosedOptId = null;
+        return;
+      }
+
+      btn.addClass("is-open");
+      btn.setAttr("aria-expanded", "true");
+
+      const menu = new Menu();
+      this.openMenu = { optId: "__provider__", menu };
+      for (const provider of providers) {
+        menu.addItem((item) =>
+          item
+            .setTitle(provider.displayName)
+            .setChecked(provider.id === activeProviderId)
+            .onClick(() => {
+              this.callbacks.onSelectProvider?.(provider.id);
+            })
+        );
+      }
+      menu.onHide(() => {
+        if (this.openMenu?.menu === menu) {
+          this.openMenu = null;
+        }
+        btn.removeClass("is-open");
+        btn.setAttr("aria-expanded", "false");
+      });
+
+      this.showMenuClearOfButton(menu, btn);
+    });
+
+    return btn;
   }
 
   private renderPickerButton(parent: HTMLElement, opt: SessionConfigOption): HTMLButtonElement {
